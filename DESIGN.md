@@ -481,7 +481,7 @@ Bad :: struct {
 Structs are copied on assignment and when passed to a procedure. Use a pointer to avoid the copy.
 
 ## Enums
-An enum is a type with a fixed set of named values. Each member is an integer underneath. Each member could be accessed through global constants of enum's type under it's own name.
+An enum is a type with a fixed set of named values. Each member is an integer underneath. Each member could be accessed through global constant of enum's type under it's own name.
 
 ### Declaring an enum
 Members are separated by ;. The first member is 0 and each next one is the previous plus one. The underlying type is `s32` unless written after enum.
