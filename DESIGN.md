@@ -435,12 +435,12 @@ r := apply(double, 21);   // 42
 ```
 
 ## External procedures
-A procedure with implementation located inside one of linked libraries is external.
+A procedure whose implementation lives in a linked library is external.
 `extern` keyword provides bindings for the external procedure.
 `#link` directive links a library with program.
 
 ```
-#link "math"
+#link "libm";
 
 sin :: extern "sin" |a: f64| -> f64;
 ```
