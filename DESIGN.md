@@ -204,6 +204,18 @@ low := r.0;
 high := r.1;
 ```
 
+
+### Never
+Never type means that value of this type will *never* be created.
+
+```
+exit :: |code: s32| -> ! {
+  ...
+}
+
+a := exit(123); // `a` will never be created
+```
+
 ### Procedures
 The type of a procedure is written like its signature without names. A value of this type is a pointer to code.
 
@@ -416,10 +428,18 @@ Transform :: |s32| -> s32;
 double :: |x: s32| -> s32 { return x * 2; }
 
 apply :: |f: Transform, x: s32| -> s32 {
-    return f(x);
+  return f(x);
 }
 
 r := apply(double, 21);   // 42
+```
+
+## External procedures
+A procedure with implementation located inside one of linked libraries is external.
+`extern` keyword provides bindings for the external procedure.
+
+```
+sin :: extern "sin" |a: f64| -> f64;
 ```
 
 ## Structs
