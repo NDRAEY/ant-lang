@@ -54,7 +54,7 @@ pub enum TypeHintKind {
     Tuple(Vec<TypeHint>),
     Slice(Box<TypeHint>),
     Array {
-        len: usize,
+        len: Token,
         ty: Box<TypeHint>,
     },
 }
@@ -67,30 +67,30 @@ pub struct TypeHint {
 
 #[derive(Clone)]
 pub enum Lit {
-    Int(i64),
-    Float(f64),
-    Bool(bool),
-    String(String),
-    Char(char),
+    Int(Token),
+    Float(Token),
+    Bool(Token),
+    String(Token),
+    Char(Token),
     Nil,
 }
 
 #[derive(Clone)]
-pub struct FieldInit {
+pub struct StructFieldInit {
     pub name: String,
     pub value: Expr,
 }
 
 #[derive(Clone)]
-pub enum InitFields {
-    Named(ThinVec<FieldInit>),
+pub enum StructInitFields {
+    Named(ThinVec<StructFieldInit>),
     Ordered(ThinVec<Expr>),
 }
 
 #[derive(Clone)]
 pub enum FieldAccess {
     Name(String),
-    Number(i64),
+    Number(usize),
     Deref,
 }
 
@@ -101,7 +101,7 @@ pub enum ExprKind {
     Array(ThinVec<Expr>),
     Struct {
         name: Box<Expr>,
-        fields: InitFields,
+        fields: StructInitFields,
     },
     Bin {
         lhs: Box<Expr>,
@@ -232,21 +232,21 @@ pub enum ConstValue {
 #[derive(Clone)]
 pub struct ConstDecl {
     pub name: String,
-    pub hint: TypeHint,
+    pub hint: Option<TypeHint>,
     pub value: ConstValue,
 }
 
 #[derive(Clone)]
 pub struct VarDecl {
     pub name: String,
-    pub hint: TypeHint,
+    pub hint: Option<TypeHint>,
     pub value: ConstValue,
 }
 
 #[derive(Clone)]
 pub enum DeclKind {
-    Const(ThinVec<ConstDecl>),
-    Vars(ThinVec<VarDecl>),
+    Const(ConstDecl),
+    Var(VarDecl),
 }
 
 #[derive(Clone)]
@@ -257,12 +257,12 @@ pub struct Decl {
 
 #[derive(Clone)]
 pub struct Directive {
-    name: String,
-    params: Vec<Token>,
+    pub name: String,
+    pub args: Vec<Token>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Program {
-    declarations: Vec<Decl>,
-    directives: Vec<Directive>,
+    pub declarations: Vec<Decl>,
+    pub directives: Vec<Directive>,
 }

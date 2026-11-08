@@ -1,36 +1,28 @@
-mod errors;
-pub(super) mod span;
-pub(super) mod token;
+pub mod errors;
+pub mod span;
+pub mod token;
 
-use crate::{
-    bail,
-    lex::{
-        errors::LexError,
-        span::Span,
-        token::{Token, TokenKind},
-    },
+use crate::lex::{
+    errors::LexError,
+    span::Span,
+    token::{Token, TokenKind},
 };
 use miette::NamedSource;
 use std::{str::Chars, sync::Arc};
 
+pub type LexResult<T> = Result<T, LexError>;
+
 /// Defines a lexer, an entity that eats
 /// chars buffer and spits out tokens
 pub struct Lexer<'s> {
-    /// Current file source
     source: Arc<NamedSource<String>>,
-
-    /// Chars lexer iterates on
     chars: Chars<'s>,
-
-    /// Current and next
     idx: usize,
     current: Option<char>,
     next: Option<char>,
 }
 
-/// Implementation
 impl<'s> Lexer<'s> {
-    /// Creates new lexer
     pub fn new(file: Arc<NamedSource<String>>, source: &'s str) -> Self {
         let mut chars = source.chars();
         let (current, next) = (chars.next(), chars.next());
@@ -50,248 +42,221 @@ impl<'s> Lexer<'s> {
         self.idx += 1;
     }
 
-    /// Advances char and returns token
-    fn advance_with(&mut self, tk: TokenKind, lexeme: &str) -> Token {
+    fn advance_with(&mut self, tk: TokenKind, lexeme: &str) -> LexResult<Token> {
         self.advance();
-        Token::new(
+        Ok(Token::new(
             Span(self.source.clone(), self.idx - 1..self.idx),
             tk,
             lexeme.to_string(),
-        )
+        ))
     }
 
-    /// Advances char twice and returns token
-    fn advance_twice_with(&mut self, tk: TokenKind, lexeme: &str) -> Token {
+    fn advance_twice_with(&mut self, tk: TokenKind, lexeme: &str) -> LexResult<Token> {
         self.advance();
         self.advance();
-        Token::new(
+        Ok(Token::new(
             Span(self.source.clone(), self.idx - 2..self.idx),
             tk,
             lexeme.to_string(),
-        )
+        ))
     }
 
-    /// Scans unicode codepoint.
-    fn scan_unicode_codepoint(&mut self, small: bool) -> char {
+    fn scan_unicode_codepoint(&mut self, small: bool) -> LexResult<char> {
         let start_location = self.idx - 1;
 
-        // Calculating amount of hex digits
         let hex_digits_amount = if small { 4 } else { 8 };
 
-        // Checking for a left brace
         if self.current != Some('{') {
-            bail!(LexError::InvalidEscapeSequence {
+            return Err(LexError::InvalidEscapeSequence {
                 src: self.source.clone(),
                 span: (start_location..self.idx).into(),
-                cause: "expected unicode codepoint start `{`."
-            })
+                cause: "expected unicode codepoint start `{`.".into(),
+            });
         }
         self.advance();
 
-        // Reading hex digits to buffer
         let mut buffer = String::new();
         for _ in 0..hex_digits_amount {
             match self.current {
                 Some(ch) => {
                     if !ch.is_ascii_hexdigit() {
-                        bail!(LexError::InvalidEscapeSequence {
+                        return Err(LexError::InvalidEscapeSequence {
                             src: self.source.clone(),
                             span: (start_location..self.idx).into(),
-                            cause: "expected hex digit."
-                        })
+                            cause: "expected hex digit.".into(),
+                        });
                     }
                     self.advance();
                     buffer.push(ch);
                 }
-                None => bail!(LexError::InvalidEscapeSequence {
-                    src: self.source.clone(),
-                    span: (start_location..self.idx).into(),
-                    cause: "unexpected eof."
-                }),
+                None => {
+                    return Err(LexError::InvalidEscapeSequence {
+                        src: self.source.clone(),
+                        span: (start_location..self.idx).into(),
+                        cause: "unexpected eof.".into(),
+                    });
+                }
             }
         }
 
-        // Checking for a right brace
         if self.current != Some('}') {
-            bail!(LexError::InvalidEscapeSequence {
+            return Err(LexError::InvalidEscapeSequence {
                 src: self.source.clone(),
                 span: (start_location..self.idx).into(),
-                cause: "expected unicode codepoint end `}`."
-            })
+                cause: "expected unicode codepoint end `}`.".into(),
+            });
         }
         self.advance();
 
-        // Parsing char from hex
         match char::from_u32(u32::from_str_radix(&buffer, 16).expect("Invalid hex")) {
-            Some(c) => c,
-            None => {
-                bail!(LexError::InvalidEscapeSequence {
-                    src: self.source.clone(),
-                    span: (start_location..self.idx).into(),
-                    cause: "failed to convert `unciode char` into `u32`."
-                })
-            }
+            Some(c) => Ok(c),
+            None => Err(LexError::InvalidEscapeSequence {
+                src: self.source.clone(),
+                span: (start_location..self.idx).into(),
+                cause: "failed to convert `unciode char` into `u32`.".into(),
+            }),
         }
     }
 
-    /// Scans byte codepoint.
-    fn scan_byte_codepoint(&mut self) -> char {
+    fn scan_byte_codepoint(&mut self) -> LexResult<char> {
         let start_location = self.idx - 1;
 
-        // Checking for a left brace
         if self.current != Some('{') {
-            bail!(LexError::InvalidEscapeSequence {
+            return Err(LexError::InvalidEscapeSequence {
                 src: self.source.clone(),
                 span: (start_location..self.idx).into(),
-                cause: "expected byte codepoint start `{`."
-            })
+                cause: "expected byte codepoint start `{`.".into(),
+            });
         }
         self.advance();
 
-        // Reading hex digits to buffer
         let mut buffer = String::new();
         for _ in 0..2 {
             match self.current {
                 Some(ch) => {
                     if !ch.is_ascii_hexdigit() {
-                        bail!(LexError::InvalidEscapeSequence {
+                        return Err(LexError::InvalidEscapeSequence {
                             src: self.source.clone(),
                             span: (start_location..self.idx).into(),
-                            cause: "expected hex digit."
-                        })
+                            cause: "expected hex digit.".into(),
+                        });
                     }
                     self.advance();
                     buffer.push(ch);
                 }
-                None => bail!(LexError::InvalidEscapeSequence {
-                    src: self.source.clone(),
-                    span: (start_location..self.idx).into(),
-                    cause: "unexpected eof."
-                }),
+                None => {
+                    return Err(LexError::InvalidEscapeSequence {
+                        src: self.source.clone(),
+                        span: (start_location..self.idx).into(),
+                        cause: "unexpected eof.".into(),
+                    });
+                }
             }
         }
 
-        // Checking for a right brace
         if self.current != Some('}') {
-            bail!(LexError::InvalidEscapeSequence {
+            return Err(LexError::InvalidEscapeSequence {
                 src: self.source.clone(),
                 span: (start_location..self.idx).into(),
-                cause: "expected byte codepoint end `}`."
-            })
+                cause: "expected byte codepoint end `}`.".into(),
+            });
         }
         self.advance();
 
-        // Parsing char from hex
         match char::from_u32(u32::from_str_radix(&buffer, 16).expect("Invalid hex")) {
-            Some(c) => c,
-            None => {
-                bail!(LexError::InvalidEscapeSequence {
-                    src: self.source.clone(),
-                    span: (start_location..self.idx).into(),
-                    cause: "failed to convert `unciode char` into `u32`."
-                })
-            }
-        }
-    }
-
-    /// Advances escape sequence.
-    fn advance_escape_sequence(&mut self) -> char {
-        // Eating `\` char
-        self.advance();
-
-        // Reading and eating escape char
-        let ch = self.current;
-        self.advance();
-
-        // Checking character kind.
-        match ch {
-            Some('n') => '\n',
-            Some('r') => '\r',
-            Some('"') => '"',
-            Some('`') => '`',
-            Some('\\') => '\\',
-            Some('u') => self.scan_unicode_codepoint(true),
-            Some('U') => self.scan_unicode_codepoint(false),
-            Some('x') => self.scan_byte_codepoint(),
-            _ => bail!(LexError::UnknownEscapeSequence {
+            Some(c) => Ok(c),
+            None => Err(LexError::InvalidEscapeSequence {
                 src: self.source.clone(),
-                span: (self.idx - 1..self.idx).into()
+                span: (start_location..self.idx).into(),
+                cause: "failed to convert `unciode char` into `u32`.".into(),
             }),
         }
     }
 
-    /// Advances string
-    fn advance_string(&mut self) -> Token {
+    fn advance_escape_sequence(&mut self) -> LexResult<char> {
+        // Eating `\`
+        self.advance();
+
+        let ch = self.current;
+        self.advance();
+
+        match ch {
+            Some('n') => Ok('\n'),
+            Some('r') => Ok('\r'),
+            Some('"') => Ok('"'),
+            Some('`') => Ok('`'),
+            Some('\\') => Ok('\\'),
+            Some('u') => self.scan_unicode_codepoint(true),
+            Some('U') => self.scan_unicode_codepoint(false),
+            Some('x') => self.scan_byte_codepoint(),
+            _ => Err(LexError::UnknownEscapeSequence {
+                src: self.source.clone(),
+                span: (self.idx - 1..self.idx).into(),
+            }),
+        }
+    }
+
+    fn advance_string(&mut self) -> LexResult<Token> {
         // Eating `"`
         self.advance();
         let start = self.idx;
 
-        // Reading string to buffer before reaching `"`
         let mut buffer = String::new();
         while self.current != Some('"') {
-            // Checking for next char
             match &self.current {
-                Some('\\') => buffer.push(self.advance_escape_sequence()),
+                Some('\\') => buffer.push(self.advance_escape_sequence()?),
                 Some(_) => {
                     buffer.push(self.current.unwrap());
                     self.advance();
                 }
-                None => bail!(LexError::UnclosedStringQuotes {
-                    src: self.source.clone(),
-                    span: (start..self.idx).into(),
-                }),
+                None => {
+                    return Err(LexError::UnclosedStringQuotes {
+                        src: self.source.clone(),
+                        span: (start..self.idx).into(),
+                    });
+                }
             }
         }
 
         // Eating `"`
         self.advance();
         let end = self.idx;
-        Token::new(
+        Ok(Token::new(
             Span(self.source.clone(), start..end),
             TokenKind::String,
             buffer,
-        )
+        ))
     }
 
-    /// Eats digits sequence into specified buffer
     fn eat_digits(&mut self, buffer: &mut String) {
-        // Reading digits before reaching non-digit char or eof
         while self.is_digit() && !self.is_eof() {
             buffer.push(self.current.unwrap());
             self.advance();
         }
     }
 
-    /// Advances number
     fn advance_number(&mut self) -> Token {
         let start = self.idx;
 
-        // Preparing number buffer
         let mut buffer = String::new();
 
-        // Reading first sequence of digits
         self.eat_digits(&mut buffer);
 
-        // If dot presented and it's not a double dot,
-        // reading second sequence of digits
         if self.current == Some('.') && self.next != Some('.') {
             self.advance();
             buffer.push('.');
             self.eat_digits(&mut buffer);
         }
 
-        // If exponent presented, reading it
         if matches!(self.current, Some('e') | Some('E')) {
             buffer.push(self.current.unwrap());
             self.advance();
 
-            // Checking for sign
             if matches!(self.current, Some('+') | Some('-')) {
                 buffer.push(self.current.unwrap());
                 self.advance();
             }
 
-            // Parsing last sequence of digits
             self.eat_digits(&mut buffer);
         }
 
@@ -302,7 +267,6 @@ impl<'s> Lexer<'s> {
         )
     }
 
-    /// Token kind for id
     fn token_kind_for_id(value: &str) -> TokenKind {
         match value {
             "if" => TokenKind::If,
@@ -324,10 +288,7 @@ impl<'s> Lexer<'s> {
         }
     }
 
-    /// Advances id or keyword
     fn advance_id_or_kw(&mut self) -> Token {
-        // Reading id before reaching
-        // char that is not a letter, digit or underscore
         let start = self.idx;
         let mut buffer = String::new();
         while (self.is_id_letter() || self.is_digit()) && !self.is_eof() {
@@ -343,44 +304,41 @@ impl<'s> Lexer<'s> {
         )
     }
 
-    /// Skips comment
     fn skip_comment(&mut self) {
-        // Eating `#`
+        // Eating `//`
+        self.advance();
         self.advance();
 
-        // Eating comment before reaching new line or eof
         while self.current != Some('\n') && !self.is_eof() {
             self.advance();
         }
     }
 
-    /// Skips multiline comment
-    fn skip_multiline_comment(&mut self) {
-        // Eating `#[`
+    fn skip_multiline_comment(&mut self) -> LexResult<()> {
+        // Eating `/*`
         let start = self.idx;
         self.advance();
         self.advance();
 
-        // Eating comment before reaching `]#`
         while !(self.current == Some(']') && self.next == Some('#')) {
-            // If eof -> reporting error
             if self.is_eof() {
-                bail!(LexError::UnterminatedComment {
+                return Err(LexError::UnterminatedComment {
                     src: self.source.clone(),
-                    span: (start..self.idx).into()
-                })
+                    span: (start..self.idx).into(),
+                });
             } else {
                 self.advance();
             }
         }
 
-        // Eating `]#`
+        // Eating `*/`
         self.advance();
         self.advance();
+
+        Ok(())
     }
 
-    /// Skips whitespaces and comments
-    fn skip_trivia(&mut self) {
+    fn skip_trivia(&mut self) -> LexResult<()> {
         loop {
             // Skipping whitespaces
             while self.is_whitespace() {
@@ -388,20 +346,18 @@ impl<'s> Lexer<'s> {
             }
 
             // Skipping comments
-            if self.current == Some('#') {
-                // Skipping multiline comment
-                if self.next == Some('[') {
-                    self.skip_multiline_comment();
+            if self.current == Some('/') {
+                match self.next {
+                    Some('*') => self.skip_multiline_comment()?,
+                    Some('/') => self.skip_comment(),
+                    _ => continue,
                 }
-                // Skipping single line comment
-                else {
-                    self.skip_comment();
-                }
-                continue;
             }
 
             break;
         }
+
+        Ok(())
     }
 
     /// Returns true if char is ` `, `\n`, `\t` or `\r`
@@ -439,13 +395,11 @@ impl<'s> Lexer<'s> {
 
 /// Iterator implementation
 impl<'s> Iterator for Lexer<'s> {
-    type Item = Token;
+    type Item = LexResult<Token>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        // Skipping trivia chars
         self.skip_trivia();
 
-        // Matching current and next
         match (self.current, self.next) {
             (Some('+'), Some('=')) => Some(self.advance_twice_with(TokenKind::PlusEq, "+=")),
             (Some('-'), Some('=')) => Some(self.advance_twice_with(TokenKind::MinusEq, "-=")),
@@ -489,15 +443,15 @@ impl<'s> Iterator for Lexer<'s> {
             (Some('"'), _) => Some(self.advance_string()),
             (Some(ch), _) => {
                 if self.is_digit() {
-                    Some(self.advance_number())
+                    Some(Ok(self.advance_number()))
                 } else if self.is_id_letter() {
-                    Some(self.advance_id_or_kw())
+                    Some(Ok(self.advance_id_or_kw()))
                 } else {
-                    bail!(LexError::UnexpectedChar {
+                    Some(Err(LexError::UnexpectedChar {
                         ch,
                         src: self.source.clone(),
                         span: (self.idx..self.idx).into(),
-                    })
+                    }))
                 }
             }
             (_, _) => None,

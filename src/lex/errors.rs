@@ -4,7 +4,7 @@ use thiserror::Error;
 
 /// Defines a lexical analysis error
 #[derive(Error, Diagnostic, Debug)]
-pub enum LexError<'a> {
+pub enum LexError {
     #[error("unexpected character `{ch}`.")]
     #[diagnostic(code(lex::unexpected_char))]
     UnexpectedChar {
@@ -37,7 +37,7 @@ pub enum LexError<'a> {
         src: Arc<NamedSource<String>>,
         #[label("this escape sequence isn't valid.")]
         span: SourceSpan,
-        cause: &'a str,
+        cause: String,
     },
     #[error("unknown escape sequence.")]
     #[diagnostic(code(lex::unknown_escape_sequence))]
