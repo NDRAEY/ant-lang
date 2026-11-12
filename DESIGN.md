@@ -36,7 +36,7 @@ Player :: struct { id: s32; }
 The following words are reserved:
 
 ```
-if else while for break continue return defer struct enum as size_of true false nil
+if else while for break continue return defer struct enum extern as size_of true false nil
 ```
 
 ## Literals
@@ -315,7 +315,7 @@ if p != nil && p.health > 0 {
 x := 1;
 x = 10;
 x += 5;       // 15
-x <<= 1;      // 30
+x *= 2;       // 30
 grid[i] *= 2; // grid[i] is evaluated once
 ```
 
@@ -423,11 +423,9 @@ is_odd :: |n: s32| -> bool {
 A procedure name used without a call is a value of a procedure type. It can be stored in a variable, passed as an argument, or kept in a struct field.
 
 ```
-Transform :: |s32| -> s32;
-
 double :: |x: s32| -> s32 { return x * 2; }
 
-apply :: |f: Transform, x: s32| -> s32 {
+apply :: |f: |x: s32| -> s32, x: s32| -> s32 {
   return f(x);
 }
 

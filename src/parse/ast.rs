@@ -40,6 +40,7 @@ pub enum AssignOp {
     Rem,
     Band,
     Bor,
+    Xor,
 }
 
 #[derive(Clone)]
@@ -140,38 +141,58 @@ pub struct Expr {
 
 #[derive(Clone)]
 pub enum DeferKind {
-    Single(Expr),
+    Single(Box<Stmt>),
     Block(Block),
 }
 
 #[derive(Clone)]
 pub enum StmtKind {
-    Decl(Box<Decl>),
+    Decl(Decl),
     Assign {
         target: Expr,
         op: AssignOp,
-        value: Option<Expr>,
+        value: Expr,
     },
     If {
-        cond: Expr,
+        condition: Expr,
         then: Block,
         else_: Option<Box<Stmt>>,
     },
     While {
-        cond: Expr,
+        condition: Expr,
         block: Block,
     },
     For {
         init: Box<Stmt>,
-        cond: Expr,
+        condition: Expr,
         step: Box<Stmt>,
         block: Block,
     },
-    Return(Option<Box<Expr>>),
+    Block(Block),
+    Return(Option<Expr>),
     Defer(DeferKind),
     Break,
     Continue,
     Expr(Expr),
+}
+
+impl StmtKind {
+    pub fn has_closing_brace(&self) -> bool {
+        match self {
+            StmtKind::Decl(_)
+            | StmtKind::Assign { .. }
+            | StmtKind::Block(_)
+            | StmtKind::Return(_)
+            | StmtKind::Break
+            | StmtKind::Continue
+            | StmtKind::Expr(_) => false,
+            StmtKind::If { .. } | StmtKind::While { .. } | StmtKind::For { .. } => true,
+            StmtKind::Defer(kind) => match kind {
+                DeferKind::Single(_) => false,
+                DeferKind::Block(_) => true,
+            },
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -216,14 +237,14 @@ pub enum ConstValue {
         members: Vec<EnumMember>,
     },
     Proc {
-        parameters: Vec<ProcParam>,
+        params: Vec<ProcParam>,
         result: Option<TypeHint>,
         block: Block,
     },
     ExternProc {
-        parameters: Vec<ProcParam>,
-        result: Option<TypeHint>,
         name: String,
+        params: Vec<ProcParam>,
+        result: Option<TypeHint>,
     },
     Type(TypeHint),
     Value(Expr),
@@ -240,7 +261,7 @@ pub struct ConstDecl {
 pub struct VarDecl {
     pub name: String,
     pub hint: Option<TypeHint>,
-    pub value: ConstValue,
+    pub value: Expr,
 }
 
 #[derive(Clone)]
