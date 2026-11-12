@@ -191,7 +191,7 @@ print_count  :=  view.len;
 
 ### Tuples
 A tuple is an ordered list of values with possibly different types, always written in parentheses.
-Tuple field can be accessed through field number with dot notation.
+Tuple field can be accessed through field number with index notation.
 
 ```
 minmax :: |a: s32, b: s32| -> (s32, s32) {
@@ -200,8 +200,8 @@ minmax :: |a: s32, b: s32| -> (s32, s32) {
 }
 
 r := minmax(9, 4);
-low := r.0;
-high := r.1;
+low := r[0];
+high := r[1];
 ```
 
 

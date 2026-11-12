@@ -27,6 +27,7 @@ pub enum TokenKind {
     Percent,     // %
     Amp,         // &
     Bar,         // |
+    Caret,       // ^
     Bang,        // !
     DoubleEq,    // ==
     BangEq,      // !=
@@ -52,6 +53,7 @@ pub enum TokenKind {
     Semi,        // ;
     Colon,       // :
     DoubleColon, // ::
+    DoubleAmp,   // &&
     Lparen,      // (
     Rparen,      // )
     Lbracket,    // [

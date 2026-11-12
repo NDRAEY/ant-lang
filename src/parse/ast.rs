@@ -78,6 +78,7 @@ pub enum Lit {
 
 #[derive(Clone)]
 pub struct StructFieldInit {
+    pub span: Span,
     pub name: String,
     pub value: Expr,
 }
@@ -91,7 +92,6 @@ pub enum StructInitFields {
 #[derive(Clone)]
 pub enum FieldAccess {
     Name(String),
-    Number(usize),
     Deref,
 }
 
@@ -101,7 +101,7 @@ pub enum ExprKind {
     Tuple(ThinVec<Expr>),
     Array(ThinVec<Expr>),
     Struct {
-        name: Box<Expr>,
+        ty: Box<Expr>,
         fields: StructInitFields,
     },
     Bin {
@@ -115,7 +115,7 @@ pub enum ExprKind {
     },
     Cast {
         value: Box<Expr>,
-        target: TypeHint,
+        ty: TypeHint,
     },
     Id(String),
     Field {

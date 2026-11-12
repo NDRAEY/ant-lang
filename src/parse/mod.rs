@@ -8,16 +8,16 @@ use crate::{
     },
     parse::{
         ast::{
-            AssignOp, Block, ConstDecl, ConstValue, Decl, DeclKind, DeferKind, Directive,
-            EnumMember, Expr, ProcParam, Program, Stmt, StmtKind, StructField, TypeHint,
-            TypeHintKind, VarDecl,
+            AssignOp, BinOp, Block, ConstDecl, ConstValue, Decl, DeclKind, DeferKind, Directive,
+            EnumMember, Expr, ExprKind, FieldAccess, ProcParam, Program, Stmt, StmtKind,
+            StructField, StructFieldInit, StructInitFields, TypeHint, TypeHintKind, UnOp, VarDecl,
         },
         errors::ParseError,
     },
 };
 use miette::NamedSource;
 use std::sync::Arc;
-use thin_vec::thin_vec;
+use thin_vec::{ThinVec, thin_vec};
 
 pub type ParseResult<T> = Result<T, ParseError>;
 
@@ -51,8 +51,384 @@ impl<'s> Parser<'s> {
         })
     }
 
-    fn expr(&mut self) -> ParseResult<Expr> {
+    fn atom_expr(&mut self) -> ParseResult<Expr> {
         todo!()
+    }
+
+    fn postfix_expr(&mut self) -> ParseResult<Expr> {
+        let expr = atom_expr()?;
+
+        loop {
+            match self.peek()?.kind {
+                TokenKind::Dot => {
+                    let tok = self.bump()?;
+                    match tok.kind {
+                        TokenKind::Id => {
+                            let name = self.expect(TokenKind::Id)?;
+                            expr = Expr {
+                                span: expr.span + tok.span,
+                                kind: ExprKind::Field {
+                                    value: Box::new(expr),
+                                    kind: FieldAccess::Name(name.lexeme),
+                                },
+                            }
+                        }
+                        TokenKind::Star => {
+                            let tok = self.bump()?;
+                            expr = Expr {
+                                span: expr.span + tok.span,
+                                kind: ExprKind::Field {
+                                    value: Box::new(expr),
+                                    kind: FieldAccess::Deref,
+                                },
+                            }
+                        }
+                        _ => break,
+                    }
+                }
+                TokenKind::Lparen => {
+                    self.bump()?;
+                    let args = self.thin_sep_by(TokenKind::Comma, |p| p.expr())?;
+                    let end = self.bump()?;
+
+                    expr = Expr {
+                        span: expr.span + end.span,
+                        kind: ExprKind::Call {
+                            value: Box::new(expr),
+                            args,
+                        },
+                    }
+                }
+                TokenKind::DotBrace => {
+                    self.bump()?;
+
+                    // `id = ` => named args
+                    if self.check(TokenKind::Id) && self.check_next(TokenKind::Eq) {
+                        let args = self.thin_sep_by(TokenKind::Comma, |p| {
+                            let name = self.expect(TokenKind::Id)?;
+                            self.expect(TokenKind::Eq)?;
+                            let value = self.expr()?;
+
+                            Ok(StructFieldInit {
+                                span: name.span.clone() + value.span.clone(),
+                                name: name.lexeme,
+                                value,
+                            })
+                        })?;
+                        let end = self.expect(TokenKind::Rparen)?;
+
+                        expr = Expr {
+                            span: expr.span + end.span,
+                            kind: ExprKind::Struct {
+                                ty: Box::new(expr),
+                                fields: StructInitFields::Named(args),
+                            },
+                        }
+                    }
+                    // other => ordered args
+                    else {
+                        let args = self.thin_sep_by(TokenKind::Comma, |p| p.expr())?;
+                        let end = self.expect(TokenKind::Rparen)?;
+
+                        expr = Expr {
+                            span: expr.span + end.span,
+                            kind: ExprKind::Struct {
+                                ty: Box::new(expr),
+                                fields: StructInitFields::Ordered(args),
+                            },
+                        }
+                    }
+                }
+                _ => break,
+            }
+        }
+
+        Ok(expr)
+    }
+
+    fn unary_expr(&mut self) -> ParseResult<Expr> {
+        let tok = self.peek()?;
+        match tok.kind {
+            TokenKind::Minus | TokenKind::Bang | TokenKind::Amp => {
+                let op = match tok.kind {
+                    TokenKind::Minus => UnOp::Neg,
+                    TokenKind::Bang => UnOp::Not,
+                    TokenKind::Amp => UnOp::AddressOf,
+                    _ => unreachable!(),
+                };
+                let value = self.unary_expr()?;
+
+                Ok(Expr {
+                    span: tok.span.clone() + value.span,
+                    kind: ExprKind::Un {
+                        value: Box::new(value),
+                        op,
+                    },
+                })
+            }
+            _ => Ok(self.postfix_expr()),
+        }
+    }
+
+    fn cast_expr(&mut self) -> ParseResult<Expr> {
+        let value = self.unary_expr()?;
+
+        if self.check(TokenKind::As) {
+            self.bump()?;
+            let ty = self.type_hint()?;
+
+            Ok(Expr {
+                span: value.span.clone() + ty.span.clone(),
+                kind: ExprKind::Cast {
+                    value: Box::new(value),
+                    ty,
+                },
+            })
+        } else {
+            Ok(value)
+        }
+    }
+
+    fn mul_expr(&mut self) -> ParseResult<Expr> {
+        let mut lhs = self.cast_expr()?;
+
+        loop {
+            let op = self.peek()?;
+
+            if matches!(
+                op.kind,
+                TokenKind::Star | TokenKind::Slash | TokenKind::Percent
+            ) {
+                let op = match self.bump()?.kind {
+                    TokenKind::Star => BinOp::Mul,
+                    TokenKind::Slash => BinOp::Div,
+                    TokenKind::Percent => BinOp::Rem,
+                    _ => unreachable!(),
+                };
+                let rhs = self.cast_expr()?;
+
+                lhs = Expr {
+                    span: lhs.span.clone() + rhs.span.clone(),
+                    kind: ExprKind::Bin {
+                        lhs: Box::new(lhs),
+                        rhs: Box::new(rhs),
+                        op,
+                    },
+                };
+            } else {
+                break;
+            }
+        }
+
+        Ok(lhs)
+    }
+
+    fn add_expr(&mut self) -> ParseResult<Expr> {
+        let mut lhs = self.mul_expr()?;
+
+        loop {
+            let op = self.peek()?;
+
+            if matches!(op.kind, TokenKind::Plus | TokenKind::Minus) {
+                let op = match self.bump()?.kind {
+                    TokenKind::Plus => BinOp::Add,
+                    TokenKind::Minus => BinOp::Sub,
+                    _ => unreachable!(),
+                };
+                let rhs = self.mul_expr()?;
+
+                lhs = Expr {
+                    span: lhs.span.clone() + rhs.span.clone(),
+                    kind: ExprKind::Bin {
+                        lhs: Box::new(lhs),
+                        rhs: Box::new(rhs),
+                        op,
+                    },
+                };
+            } else {
+                break;
+            }
+        }
+
+        Ok(lhs)
+    }
+
+    fn shift_expr(&mut self) -> ParseResult<Expr> {
+        let mut lhs = self.add_expr()?;
+
+        loop {
+            let op = self.peek()?;
+
+            if matches!(op.kind, TokenKind::Shl | TokenKind::Shr) {
+                let op = match self.bump()?.kind {
+                    TokenKind::Shl => BinOp::Shl,
+                    TokenKind::Shr => BinOp::Shr,
+                    _ => unreachable!(),
+                };
+                let rhs = self.add_expr()?;
+
+                lhs = Expr {
+                    span: lhs.span.clone() + rhs.span.clone(),
+                    kind: ExprKind::Bin {
+                        lhs: Box::new(lhs),
+                        rhs: Box::new(rhs),
+                        op,
+                    },
+                };
+            } else {
+                break;
+            }
+        }
+
+        Ok(lhs)
+    }
+
+    fn bit_and_expr(&mut self) -> ParseResult<Expr> {
+        let mut lhs = self.shift_expr()?;
+
+        while self.check(TokenKind::Amp) {
+            self.bump()?;
+
+            let rhs = self.shift_expr()?;
+            lhs = Expr {
+                span: lhs.span.clone() + rhs.span.clone(),
+                kind: ExprKind::Bin {
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                    op: BinOp::Band,
+                },
+            };
+        }
+
+        Ok(lhs)
+    }
+
+    fn bit_xor_expr(&mut self) -> ParseResult<Expr> {
+        let mut lhs = self.bit_and_expr()?;
+
+        while self.check(TokenKind::Caret) {
+            self.bump()?;
+
+            let rhs = self.bit_and_expr()?;
+            lhs = Expr {
+                span: lhs.span.clone() + rhs.span.clone(),
+                kind: ExprKind::Bin {
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                    op: BinOp::Xor,
+                },
+            };
+        }
+
+        Ok(lhs)
+    }
+
+    fn bit_or_expr(&mut self) -> ParseResult<Expr> {
+        let mut lhs = self.bit_xor_expr()?;
+
+        while self.check(TokenKind::Bar) {
+            self.bump()?;
+
+            let rhs = self.bit_xor_expr()?;
+            lhs = Expr {
+                span: lhs.span.clone() + rhs.span.clone(),
+                kind: ExprKind::Bin {
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                    op: BinOp::Bor,
+                },
+            };
+        }
+
+        Ok(lhs)
+    }
+
+    fn compare_expr(&mut self) -> ParseResult<Expr> {
+        let mut lhs = self.bit_or_expr()?;
+
+        loop {
+            let op = self.peek()?;
+
+            if matches!(
+                op.kind,
+                TokenKind::DoubleEq
+                    | TokenKind::BangEq
+                    | TokenKind::Gt
+                    | TokenKind::Ge
+                    | TokenKind::Lt
+                    | TokenKind::Le
+            ) {
+                let op = match self.bump()?.kind {
+                    TokenKind::DoubleEq => BinOp::Eq,
+                    TokenKind::BangEq => BinOp::Ne,
+                    TokenKind::Gt => BinOp::Gt,
+                    TokenKind::Ge => BinOp::Ge,
+                    TokenKind::Lt => BinOp::Lt,
+                    TokenKind::Le => BinOp::Le,
+                    _ => unreachable!(),
+                };
+                let rhs = self.bit_and_expr()?;
+
+                lhs = Expr {
+                    span: lhs.span.clone() + rhs.span.clone(),
+                    kind: ExprKind::Bin {
+                        lhs: Box::new(lhs),
+                        rhs: Box::new(rhs),
+                        op,
+                    },
+                };
+            } else {
+                break;
+            }
+        }
+
+        Ok(lhs)
+    }
+
+    fn logical_and_expr(&mut self) -> ParseResult<Expr> {
+        let mut lhs = self.compare_expr()?;
+
+        while self.check(TokenKind::DoubleAmp) {
+            self.bump()?;
+
+            let rhs = self.compare_expr()?;
+            lhs = Expr {
+                span: lhs.span.clone() + rhs.span.clone(),
+                kind: ExprKind::Bin {
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                    op: BinOp::And,
+                },
+            };
+        }
+
+        Ok(lhs)
+    }
+
+    fn logical_or_expr(&mut self) -> ParseResult<Expr> {
+        let mut lhs = self.logical_and_expr()?;
+
+        while self.check(TokenKind::Bar) && self.check_next(TokenKind::Bar) {
+            self.bump()?;
+            self.bump()?;
+
+            let rhs = self.logical_and_expr()?;
+            lhs = Expr {
+                span: lhs.span.clone() + rhs.span.clone(),
+                kind: ExprKind::Bin {
+                    lhs: Box::new(lhs),
+                    rhs: Box::new(rhs),
+                    op: BinOp::Or,
+                },
+            };
+        }
+
+        Ok(lhs)
+    }
+
+    #[inline]
+    fn expr(&mut self) -> ParseResult<Expr> {
+        self.logical_or_expr()
     }
 
     fn if_stmt(&mut self) -> ParseResult<Stmt> {
@@ -622,8 +998,28 @@ impl<'s> Parser<'s> {
         Ok(items)
     }
 
+    fn thin_sep_by<T>(
+        &mut self,
+        sep: TokenKind,
+        mut parse_item: impl FnMut(&mut Self) -> ParseResult<T>,
+    ) -> ParseResult<ThinVec<T>> {
+        let mut items = ThinVec::new();
+
+        loop {
+            items.push(parse_item(self)?);
+            if self.check(sep) {
+                self.expect(sep)?;
+            } else {
+                break;
+            }
+        }
+
+        Ok(items)
+    }
+
     /// Returns whether current token kind is specified one.
     /// Returns `false` if current token is `None`.
+    #[inline]
     fn check(&self, tk: TokenKind) -> bool {
         match &self.current {
             Some(it) => it.kind == tk,
@@ -631,8 +1027,19 @@ impl<'s> Parser<'s> {
         }
     }
 
+    /// Returns whether next token kind is specified one.
+    /// Returns `false` if current token is `None`.
+    #[inline]
+    fn check_next(&self, tk: TokenKind) -> bool {
+        match &self.next {
+            Some(it) => it.kind == tk,
+            None => false,
+        }
+    }
+
     /// Returns current token.
     /// Bails if current token is `None`.
+    #[inline]
     fn peek(&self) -> ParseResult<&Token> {
         match &self.current {
             Some(tk) => Ok(tk),
@@ -644,6 +1051,7 @@ impl<'s> Parser<'s> {
 
     /// Returns previous token.
     /// Bails if previous token is `None`.
+    #[inline]
     fn prev(&self) -> ParseResult<&Token> {
         match &self.previous {
             Some(tk) => Ok(tk),
@@ -655,6 +1063,7 @@ impl<'s> Parser<'s> {
 
     /// Compares current token kind with expected one
     /// Bails if current token is `None` and on token kinds missmatch.
+    #[inline]
     fn expect(&mut self, tk: TokenKind) -> ParseResult<Token> {
         match &self.current {
             Some(it) => {
@@ -676,6 +1085,7 @@ impl<'s> Parser<'s> {
     }
 
     /// Returns current token and takes a step in an iterator of tokens
+    #[inline]
     fn bump(&mut self) -> ParseResult<Token> {
         self.previous = self.current.take();
         self.current = self.next.take();
