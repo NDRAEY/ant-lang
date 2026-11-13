@@ -1,7 +1,7 @@
 use crate::lex::{span::Span, token::Token};
 use thin_vec::ThinVec;
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum BinOp {
     Add,
     Sub,
@@ -23,14 +23,14 @@ pub enum BinOp {
     Ge,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum UnOp {
     Neg,
     Not,
     AddressOf,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum AssignOp {
     Default,
     Add,
@@ -43,7 +43,7 @@ pub enum AssignOp {
     Xor,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum TypeHintKind {
     Id(String),
     Never,
@@ -60,13 +60,13 @@ pub enum TypeHintKind {
     },
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct TypeHint {
     pub span: Span,
     pub kind: TypeHintKind,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum Lit {
     Int(Token),
     Float(Token),
@@ -76,26 +76,26 @@ pub enum Lit {
     Nil,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct StructFieldInit {
     pub span: Span,
     pub name: String,
     pub value: Expr,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum StructInitFields {
     Named(ThinVec<StructFieldInit>),
     Ordered(ThinVec<Expr>),
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum FieldAccess {
     Name(String),
     Deref,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum ExprKind {
     Lit(Lit),
     Tuple(ThinVec<Expr>),
@@ -138,19 +138,19 @@ pub enum ExprKind {
     },
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Expr {
     pub span: Span,
     pub kind: ExprKind,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum DeferKind {
     Single(Box<Stmt>),
     Block(Block),
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum StmtKind {
     Decl(Decl),
     Assign {
@@ -200,40 +200,40 @@ impl StmtKind {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Stmt {
     pub span: Span,
     pub kind: StmtKind,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Block {
     pub span: Span,
     pub stmts: Vec<Stmt>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct StructField {
     pub span: Span,
     pub name: String,
     pub hint: TypeHint,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct EnumMember {
     pub span: Span,
     pub name: String,
     pub value: Option<Box<Expr>>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct ProcParam {
     pub span: Span,
     pub name: String,
     pub hint: TypeHint,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum ConstValue {
     Struct {
         fields: Vec<StructField>,
@@ -255,39 +255,57 @@ pub enum ConstValue {
     Value(Expr),
 }
 
-#[derive(Clone)]
+impl ConstValue {
+    pub(crate) fn has_closing_brace(&self) -> bool {
+        match self {
+            ConstValue::Struct { .. } | ConstValue::Enum { .. } | ConstValue::Proc { .. } => true,
+            ConstValue::ExternProc { .. } | ConstValue::Type(_) | ConstValue::Value(_) => false,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct ConstDecl {
     pub name: String,
     pub hint: Option<TypeHint>,
     pub value: ConstValue,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct VarDecl {
     pub name: String,
     pub hint: Option<TypeHint>,
     pub value: Expr,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum DeclKind {
     Const(ConstDecl),
     Var(VarDecl),
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Decl {
     pub span: Span,
     pub kind: DeclKind,
 }
 
-#[derive(Clone)]
+impl Decl {
+    pub(crate) fn requires_semi(&self) -> bool {
+        match &self.kind {
+            DeclKind::Const(decl) => !decl.value.has_closing_brace(),
+            DeclKind::Var(_) => true,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct Directive {
     pub name: String,
     pub args: Vec<Token>,
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Program {
     pub declarations: Vec<Decl>,
     pub directives: Vec<Directive>,

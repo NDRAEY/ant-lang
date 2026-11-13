@@ -4,6 +4,7 @@ pub mod errors;
 use crate::{
     lex::{
         Lexer,
+        span::Span,
         token::{Token, TokenKind},
     },
     parse::{
@@ -16,7 +17,7 @@ use crate::{
     },
 };
 use miette::NamedSource;
-use std::sync::Arc;
+use std::{io::SeekFrom::End, sync::Arc};
 use thin_vec::{ThinVec, thin_vec};
 
 pub type ParseResult<T> = Result<T, ParseError>;
@@ -52,30 +53,31 @@ impl<'s> Parser<'s> {
     }
 
     fn array_expr(&mut self) -> ParseResult<Expr> {
-        let start = self.expect(TokenKind::Lbracket)?;
-        let values = self.thin_sep_by(TokenKind::Comma, |p| p.expr())?;
-        let end = self.expect(TokenKind::Rbracket)?;
+        let (span, values) =
+            self.thin_sep_by(TokenKind::Comma, None, Some(TokenKind::Rbracket), |p| {
+                p.expr()
+            })?;
 
         Ok(Expr {
-            span: start.span + end.span,
+            span,
             kind: ExprKind::Array(values),
         })
     }
 
     fn tuple_expr(&mut self) -> ParseResult<Expr> {
-        let start = self.expect(TokenKind::Lparen)?;
-        let values = self.thin_sep_by(TokenKind::Comma, |p| p.expr())?;
-        let end = self.expect(TokenKind::Rparen)?;
+        let (span, values) =
+            self.thin_sep_by(TokenKind::Comma, None, Some(TokenKind::Rparen), |p| {
+                p.expr()
+            })?;
 
         Ok(Expr {
-            span: start.span + end.span,
+            span,
             kind: ExprKind::Tuple(values),
         })
     }
 
     fn proc_expr(&mut self) -> ParseResult<Expr> {
-        let start = self.bump()?;
-        let params = self.sep_by(TokenKind::Comma, |p| {
+        let (start, params) = self.sep_by(TokenKind::Comma, None, Some(TokenKind::Bar), |p| {
             let name = p.expect(TokenKind::Id)?;
             p.expect(TokenKind::Colon)?;
             let hint = p.type_hint()?;
@@ -86,7 +88,6 @@ impl<'s> Parser<'s> {
                 hint,
             })
         })?;
-        self.expect(TokenKind::Bar)?;
 
         let result = if self.check(TokenKind::Arrow) {
             self.bump()?;
@@ -98,7 +99,7 @@ impl<'s> Parser<'s> {
         let block = self.block()?;
 
         Ok(Expr {
-            span: start.span + block.span.clone(),
+            span: start + block.span.clone(),
             kind: ExprKind::Proc {
                 params,
                 result,
@@ -214,12 +215,15 @@ impl<'s> Parser<'s> {
                     }
                 }
                 TokenKind::Lparen => {
-                    self.bump()?;
-                    let args = self.thin_sep_by(TokenKind::Comma, |p| p.expr())?;
-                    let end = self.bump()?;
+                    let (span, args) = self.thin_sep_by(
+                        TokenKind::Comma,
+                        Some(TokenKind::Lparen),
+                        Some(TokenKind::Rparen),
+                        |p| p.expr(),
+                    )?;
 
                     expr = Expr {
-                        span: expr.span.clone() + end.span,
+                        span,
                         kind: ExprKind::Call {
                             value: Box::new(expr),
                             args,
@@ -231,21 +235,25 @@ impl<'s> Parser<'s> {
 
                     // `id = ` => named args
                     if self.check(TokenKind::Id) && self.check_next(TokenKind::Eq) {
-                        let args = self.thin_sep_by(TokenKind::Comma, |p| {
-                            let name = p.expect(TokenKind::Id)?;
-                            p.expect(TokenKind::Eq)?;
-                            let value = p.expr()?;
+                        let (end, args) = self.thin_sep_by(
+                            TokenKind::Comma,
+                            None,
+                            Some(TokenKind::Rparen),
+                            |p| {
+                                let name = p.expect(TokenKind::Id)?;
+                                p.expect(TokenKind::Eq)?;
+                                let value = p.expr()?;
 
-                            Ok(StructFieldInit {
-                                span: name.span.clone() + value.span.clone(),
-                                name: name.lexeme,
-                                value,
-                            })
-                        })?;
-                        let end = self.expect(TokenKind::Rparen)?;
+                                Ok(StructFieldInit {
+                                    span: name.span.clone() + value.span.clone(),
+                                    name: name.lexeme,
+                                    value,
+                                })
+                            },
+                        )?;
 
                         expr = Expr {
-                            span: expr.span.clone() + end.span,
+                            span: expr.span.clone() + end,
                             kind: ExprKind::Struct {
                                 ty: Box::new(expr),
                                 fields: StructInitFields::Named(args),
@@ -254,11 +262,15 @@ impl<'s> Parser<'s> {
                     }
                     // other => ordered args
                     else {
-                        let args = self.thin_sep_by(TokenKind::Comma, |p| p.expr())?;
-                        let end = self.expect(TokenKind::Rparen)?;
+                        let (end, args) = self.thin_sep_by(
+                            TokenKind::Comma,
+                            None,
+                            Some(TokenKind::Rparen),
+                            |p| p.expr(),
+                        )?;
 
                         expr = Expr {
-                            span: expr.span.clone() + end.span,
+                            span: expr.span.clone() + end,
                             kind: ExprKind::Struct {
                                 ty: Box::new(expr),
                                 fields: StructInitFields::Ordered(args),
@@ -797,13 +809,14 @@ impl<'s> Parser<'s> {
                 }
                 stmts.push(stmt);
             }
+            self.expect(TokenKind::Rbrace)?;
             stmts
         };
 
-        let end = self.expect(TokenKind::Rbrace)?;
+        let end = self.prev()?.span.clone();
 
         Ok(Block {
-            span: start.span + end.span,
+            span: start.span + end,
             stmts: stmts,
         })
     }
@@ -827,8 +840,10 @@ impl<'s> Parser<'s> {
                 })
             }
             TokenKind::Bar => {
-                let params = self.sep_by(TokenKind::Comma, |p| p.type_hint())?;
-                self.expect(TokenKind::Bar);
+                let (_, params) =
+                    self.sep_by(TokenKind::Comma, None, Some(TokenKind::Bar), |p| {
+                        p.type_hint()
+                    })?;
 
                 let result = if self.check(TokenKind::Arrow) {
                     Some(Box::new(self.type_hint()?))
@@ -843,11 +858,13 @@ impl<'s> Parser<'s> {
                 })
             }
             TokenKind::Lparen => {
-                let tys = self.sep_by(TokenKind::Comma, |p| p.type_hint())?;
-                let end = self.expect(TokenKind::Rparen)?;
+                let (end, tys) =
+                    self.sep_by(TokenKind::Comma, None, Some(TokenKind::Rparen), |p| {
+                        p.type_hint()
+                    })?;
 
                 Ok(TypeHint {
-                    span: tok.span + end.span,
+                    span: tok.span + end,
                     kind: TypeHintKind::Tuple(tys),
                 })
             }
@@ -893,18 +910,21 @@ impl<'s> Parser<'s> {
     fn struct_value(&mut self) -> ParseResult<ConstValue> {
         self.bump()?;
 
-        self.expect(TokenKind::Lbrace)?;
-        let fields = self.sep_by(TokenKind::Semi, |p| {
-            let name = p.expect(TokenKind::Id)?;
-            p.expect(TokenKind::Colon)?;
-            let hint = p.type_hint()?;
-            Ok(StructField {
-                span: name.span + hint.span.clone(),
-                name: name.lexeme,
-                hint: hint,
-            })
-        })?;
-        self.expect(TokenKind::Rbrace)?;
+        let (_, fields) = self.sep_by(
+            TokenKind::Semi,
+            Some(TokenKind::Lbrace),
+            Some(TokenKind::Rbrace),
+            |p| {
+                let name = p.expect(TokenKind::Id)?;
+                p.expect(TokenKind::Colon)?;
+                let hint = p.type_hint()?;
+                Ok(StructField {
+                    span: name.span + hint.span.clone(),
+                    name: name.lexeme,
+                    hint: hint,
+                })
+            },
+        )?;
 
         Ok(ConstValue::Struct { fields })
     }
@@ -912,41 +932,47 @@ impl<'s> Parser<'s> {
     fn enum_value(&mut self) -> ParseResult<ConstValue> {
         self.bump()?;
 
-        self.expect(TokenKind::Lbrace)?;
-        let members = self.sep_by(TokenKind::Semi, |p| {
-            let tok = p.expect(TokenKind::Id)?;
-            let value = if p.check(TokenKind::DoubleColon) {
-                p.bump()?;
-                Some(Box::new(p.expr()?))
-            } else {
-                None
-            };
+        let (_, members) = self.sep_by(
+            TokenKind::Semi,
+            Some(TokenKind::Lbrace),
+            Some(TokenKind::Rbrace),
+            |p| {
+                let tok = p.expect(TokenKind::Id)?;
+                let value = if p.check(TokenKind::DoubleColon) {
+                    p.bump()?;
+                    Some(Box::new(p.expr()?))
+                } else {
+                    None
+                };
 
-            Ok(EnumMember {
-                span: tok.span,
-                name: tok.lexeme,
-                value,
-            })
-        })?;
-        self.expect(TokenKind::Rbrace)?;
+                Ok(EnumMember {
+                    span: tok.span,
+                    name: tok.lexeme,
+                    value,
+                })
+            },
+        )?;
 
         Ok(ConstValue::Enum { members })
     }
 
     fn proc_value(&mut self) -> ParseResult<ConstValue> {
-        self.bump()?;
-        let params = self.sep_by(TokenKind::Comma, |p| {
-            let name = p.expect(TokenKind::Id)?;
-            p.expect(TokenKind::Colon)?;
-            let hint = p.type_hint()?;
+        let (_, params) = self.sep_by(
+            TokenKind::Comma,
+            Some(TokenKind::Bar),
+            Some(TokenKind::Bar),
+            |p| {
+                let name = p.expect(TokenKind::Id)?;
+                p.expect(TokenKind::Colon)?;
+                let hint = p.type_hint()?;
 
-            Ok(ProcParam {
-                span: name.span + hint.span.clone(),
-                name: name.lexeme,
-                hint,
-            })
-        })?;
-        self.expect(TokenKind::Bar)?;
+                Ok(ProcParam {
+                    span: name.span + hint.span.clone(),
+                    name: name.lexeme,
+                    hint,
+                })
+            },
+        )?;
 
         let result = if self.check(TokenKind::Arrow) {
             self.bump()?;
@@ -967,19 +993,22 @@ impl<'s> Parser<'s> {
     fn extern_proc_value(&mut self) -> ParseResult<ConstValue> {
         let name = self.expect(TokenKind::String)?.lexeme;
 
-        self.bump()?;
-        let params = self.sep_by(TokenKind::Comma, |p| {
-            let name = p.expect(TokenKind::Id)?;
-            p.expect(TokenKind::Colon)?;
-            let hint = p.type_hint()?;
+        let (_, params) = self.sep_by(
+            TokenKind::Comma,
+            Some(TokenKind::Bar),
+            Some(TokenKind::Bar),
+            |p| {
+                let name = p.expect(TokenKind::Id)?;
+                p.expect(TokenKind::Colon)?;
+                let hint = p.type_hint()?;
 
-            Ok(ProcParam {
-                span: name.span + hint.span.clone(),
-                name: name.lexeme,
-                hint,
-            })
-        })?;
-        self.expect(TokenKind::Bar)?;
+                Ok(ProcParam {
+                    span: name.span + hint.span.clone(),
+                    name: name.lexeme,
+                    hint,
+                })
+            },
+        )?;
 
         let result = if self.check(TokenKind::Arrow) {
             self.bump()?;
@@ -1007,7 +1036,7 @@ impl<'s> Parser<'s> {
             TokenKind::Enum => self.enum_value(),
             TokenKind::Bar => self.proc_value(),
             TokenKind::Extern => self.extern_proc_value(),
-            other => self.expr_value(),
+            _ => self.expr_value(),
         }
     }
 
@@ -1021,10 +1050,10 @@ impl<'s> Parser<'s> {
             TokenKind::Colon => {
                 let hint = self.type_hint()?;
                 let is_const = if self.check(TokenKind::Colon) {
-                    self.bump();
+                    self.bump()?;
                     true
                 } else {
-                    self.expect(TokenKind::Eq);
+                    self.expect(TokenKind::Eq)?;
                     false
                 };
                 (Some(hint), is_const)
@@ -1041,6 +1070,7 @@ impl<'s> Parser<'s> {
 
         let kind = if is_const {
             let value = self.constant_value()?;
+
             DeclKind::Const(ConstDecl {
                 name: name.lexeme,
                 hint,
@@ -1048,6 +1078,7 @@ impl<'s> Parser<'s> {
             })
         } else {
             let value = self.expr()?;
+
             DeclKind::Var(VarDecl {
                 name: name.lexeme,
                 hint,
@@ -1081,15 +1112,26 @@ impl<'s> Parser<'s> {
         })
     }
 
-    fn program(&mut self) -> ParseResult<Program> {
+    pub fn program(&mut self) -> ParseResult<Program> {
         let mut program = Program::default();
 
         if self.current.is_some() {
             loop {
                 match &self.current {
                     Some(tok) => match tok.kind {
-                        TokenKind::Hash => program.directives.push(self.directive()?),
-                        TokenKind::Id => program.declarations.push(self.declaration()?),
+                        TokenKind::Hash => {
+                            program.directives.push(self.directive()?);
+                            self.expect(TokenKind::Semi)?;
+                        }
+                        TokenKind::Id => {
+                            let decl = self.declaration()?;
+
+                            if decl.requires_semi() {
+                                self.expect(TokenKind::Semi)?;
+                            }
+
+                            program.declarations.push(decl)
+                        }
                         other => {
                             return Err(ParseError::ExpectedOneOf {
                                 got: other,
@@ -1110,39 +1152,93 @@ impl<'s> Parser<'s> {
     fn sep_by<T>(
         &mut self,
         sep: TokenKind,
+        open: Option<TokenKind>,
+        close: Option<TokenKind>,
         mut parse_item: impl FnMut(&mut Self) -> ParseResult<T>,
-    ) -> ParseResult<Vec<T>> {
+    ) -> ParseResult<(Span, Vec<T>)> {
         let mut items = Vec::new();
+        let start = if let Some(open) = open {
+            self.expect(open)?.span
+        } else {
+            self.peek()?.span.clone()
+        };
+
+        if let Some(close) = close
+            && self.check(close)
+        {
+            self.bump()?;
+            return Ok((start, items));
+        }
 
         loop {
             items.push(parse_item(self)?);
+
             if self.check(sep) {
                 self.expect(sep)?;
             } else {
                 break;
             }
+
+            if let Some(close) = close
+                && self.check(close)
+            {
+                break;
+            }
         }
 
-        Ok(items)
+        let end = if let Some(close) = close {
+            self.expect(close)?.span
+        } else {
+            self.prev()?.span.clone()
+        };
+
+        Ok((start + end, items))
     }
 
     fn thin_sep_by<T>(
         &mut self,
         sep: TokenKind,
+        open: Option<TokenKind>,
+        close: Option<TokenKind>,
         mut parse_item: impl FnMut(&mut Self) -> ParseResult<T>,
-    ) -> ParseResult<ThinVec<T>> {
+    ) -> ParseResult<(Span, ThinVec<T>)> {
         let mut items = ThinVec::new();
+        let start = if let Some(open) = open {
+            self.expect(open)?.span
+        } else {
+            self.peek()?.span.clone()
+        };
+
+        if let Some(close) = close
+            && self.check(close)
+        {
+            self.bump()?;
+            return Ok((start, items));
+        }
 
         loop {
             items.push(parse_item(self)?);
+
             if self.check(sep) {
                 self.expect(sep)?;
             } else {
                 break;
             }
+
+            if let Some(close) = close
+                && self.check(close)
+            {
+                break;
+            }
         }
 
-        Ok(items)
+        let end = if let Some(close) = close {
+            self.expect(close)?.span
+        } else {
+            self.prev()?.span.clone()
+        };
+
+        Ok((start + end, items))
     }
 
     /// Returns whether current token kind is specified one.
