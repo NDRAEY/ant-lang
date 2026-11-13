@@ -66,6 +66,7 @@ pub enum TokenKind {
     Hash,        // #
     Number,      // any number
     String,      // "quoted text"
+    Char,        // 'a'
     Id,          // identifier
 }
 

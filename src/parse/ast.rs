@@ -131,6 +131,11 @@ pub enum ExprKind {
         args: ThinVec<Expr>,
     },
     SizeOf(TypeHint),
+    Proc {
+        params: Vec<ProcParam>,
+        result: Option<TypeHint>,
+        block: Block,
+    },
 }
 
 #[derive(Clone)]

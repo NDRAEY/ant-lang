@@ -228,6 +228,39 @@ impl<'s> Lexer<'s> {
         ))
     }
 
+    // todo: merge `advance_string` and `advance_char`
+    fn advance_char(&mut self) -> LexResult<Token> {
+        // Eating `'`
+        self.advance();
+        let start = self.idx;
+
+        let mut buffer = String::new();
+        while self.current != Some('\'') {
+            match &self.current {
+                Some('\\') => buffer.push(self.advance_escape_sequence()?),
+                Some(_) => {
+                    buffer.push(self.current.unwrap());
+                    self.advance();
+                }
+                None => {
+                    return Err(LexError::UnclosedCharQuotes {
+                        src: self.source.clone(),
+                        span: (start..self.idx).into(),
+                    });
+                }
+            }
+        }
+
+        // Eating `'`
+        self.advance();
+        let end = self.idx;
+        Ok(Token::new(
+            Span(self.source.clone(), start..end),
+            TokenKind::Char,
+            buffer,
+        ))
+    }
+
     fn eat_digits(&mut self, buffer: &mut String) {
         while self.is_digit() && !self.is_eof() {
             buffer.push(self.current.unwrap());
@@ -444,6 +477,7 @@ impl<'s> Iterator for Lexer<'s> {
             (Some('{'), _) => Some(self.advance_with(TokenKind::Lbrace, "{")),
             (Some('}'), _) => Some(self.advance_with(TokenKind::Rbrace, "}")),
             (Some('"'), _) => Some(self.advance_string()),
+            (Some('\''), _) => Some(self.advance_char()),
             (Some(ch), _) => {
                 if self.is_digit() {
                     Some(Ok(self.advance_number()))

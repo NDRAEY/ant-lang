@@ -22,6 +22,14 @@ pub enum LexError {
         #[label("close string quotes by appending missed quote `\"`.")]
         span: SourceSpan,
     },
+    #[error("found unclosed char quotes.")]
+    #[diagnostic(code(lex::unclosed_char_quotes))]
+    UnclosedCharQuotes {
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("close char quotes by appending missed quote `\'`.")]
+        span: SourceSpan,
+    },
     #[error("found unterminated comment.")]
     #[diagnostic(code(lex::unterminated_comment))]
     UnterminatedComment {

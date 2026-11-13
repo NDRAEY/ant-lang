@@ -9,7 +9,7 @@ use crate::{
     parse::{
         ast::{
             AssignOp, BinOp, Block, ConstDecl, ConstValue, Decl, DeclKind, DeferKind, Directive,
-            EnumMember, Expr, ExprKind, FieldAccess, ProcParam, Program, Stmt, StmtKind,
+            EnumMember, Expr, ExprKind, FieldAccess, Lit, ProcParam, Program, Stmt, StmtKind,
             StructField, StructFieldInit, StructInitFields, TypeHint, TypeHintKind, UnOp, VarDecl,
         },
         errors::ParseError,
@@ -51,12 +51,139 @@ impl<'s> Parser<'s> {
         })
     }
 
+    fn array_expr(&mut self) -> ParseResult<Expr> {
+        let start = self.expect(TokenKind::Lbracket)?;
+        let values = self.thin_sep_by(TokenKind::Comma, |p| p.expr())?;
+        let end = self.expect(TokenKind::Rbracket)?;
+
+        Ok(Expr {
+            span: start.span + end.span,
+            kind: ExprKind::Array(values),
+        })
+    }
+
+    fn tuple_expr(&mut self) -> ParseResult<Expr> {
+        let start = self.expect(TokenKind::Lparen)?;
+        let values = self.thin_sep_by(TokenKind::Comma, |p| p.expr())?;
+        let end = self.expect(TokenKind::Rparen)?;
+
+        Ok(Expr {
+            span: start.span + end.span,
+            kind: ExprKind::Tuple(values),
+        })
+    }
+
+    fn proc_expr(&mut self) -> ParseResult<Expr> {
+        let start = self.bump()?;
+        let params = self.sep_by(TokenKind::Comma, |p| {
+            let name = p.expect(TokenKind::Id)?;
+            p.expect(TokenKind::Colon)?;
+            let hint = p.type_hint()?;
+
+            Ok(ProcParam {
+                span: name.span + hint.span.clone(),
+                name: name.lexeme,
+                hint,
+            })
+        })?;
+        self.expect(TokenKind::Bar)?;
+
+        let result = if self.check(TokenKind::Arrow) {
+            self.bump()?;
+            Some(self.type_hint()?)
+        } else {
+            None
+        };
+
+        let block = self.block()?;
+
+        Ok(Expr {
+            span: start.span + block.span.clone(),
+            kind: ExprKind::Proc {
+                params,
+                result,
+                block,
+            },
+        })
+    }
+
     fn atom_expr(&mut self) -> ParseResult<Expr> {
-        todo!()
+        let tok = self.bump()?;
+        match &tok.kind {
+            TokenKind::Number => Ok(if tok.lexeme.contains("e") || tok.lexeme.contains(".") {
+                Expr {
+                    span: tok.span.clone(),
+                    kind: ExprKind::Lit(Lit::Float(tok)),
+                }
+            } else {
+                Expr {
+                    span: tok.span.clone(),
+                    kind: ExprKind::Lit(Lit::Int(tok)),
+                }
+            }),
+            TokenKind::String => Ok(Expr {
+                span: tok.span.clone(),
+                kind: ExprKind::Lit(Lit::String(tok)),
+            }),
+            TokenKind::Char => Ok(Expr {
+                span: tok.span.clone(),
+                kind: ExprKind::Lit(Lit::Char(tok)),
+            }),
+            TokenKind::True | TokenKind::False => Ok(Expr {
+                span: tok.span.clone(),
+                kind: ExprKind::Lit(Lit::Bool(tok)),
+            }),
+            TokenKind::Nil => Ok(Expr {
+                span: tok.span.clone(),
+                kind: ExprKind::Lit(Lit::Nil),
+            }),
+            TokenKind::Id => Ok(Expr {
+                span: tok.span.clone(),
+                kind: ExprKind::Id(tok.lexeme),
+            }),
+            TokenKind::Lparen => {
+                let expr = self.expr()?;
+                let end = self.expect(TokenKind::Rparen)?;
+
+                Ok(Expr {
+                    span: tok.span.clone() + end.span.clone(),
+                    kind: expr.kind,
+                })
+            }
+            TokenKind::DotBracket => self.array_expr(),
+            TokenKind::DotParen => self.tuple_expr(),
+            TokenKind::SizeOf => {
+                let ty = self.type_hint()?;
+
+                Ok(Expr {
+                    span: tok.span.clone() + ty.span.clone(),
+                    kind: ExprKind::SizeOf(ty),
+                })
+            }
+            TokenKind::Bar => self.proc_expr(),
+            other => Err(ParseError::ExpectedOneOf {
+                got: other.clone(),
+                expected: vec![
+                    TokenKind::Number,
+                    TokenKind::String,
+                    TokenKind::Char,
+                    TokenKind::True,
+                    TokenKind::False,
+                    TokenKind::Nil,
+                    TokenKind::Id,
+                    TokenKind::Lparen,
+                    TokenKind::DotBracket,
+                    TokenKind::DotParen,
+                    TokenKind::Bar,
+                ],
+                src: self.source.clone(),
+                span: tok.span.1.clone().into(),
+            }),
+        }
     }
 
     fn postfix_expr(&mut self) -> ParseResult<Expr> {
-        let expr = atom_expr()?;
+        let mut expr = self.atom_expr()?;
 
         loop {
             match self.peek()?.kind {
@@ -66,7 +193,7 @@ impl<'s> Parser<'s> {
                         TokenKind::Id => {
                             let name = self.expect(TokenKind::Id)?;
                             expr = Expr {
-                                span: expr.span + tok.span,
+                                span: expr.span.clone() + tok.span,
                                 kind: ExprKind::Field {
                                     value: Box::new(expr),
                                     kind: FieldAccess::Name(name.lexeme),
@@ -76,7 +203,7 @@ impl<'s> Parser<'s> {
                         TokenKind::Star => {
                             let tok = self.bump()?;
                             expr = Expr {
-                                span: expr.span + tok.span,
+                                span: expr.span.clone() + tok.span,
                                 kind: ExprKind::Field {
                                     value: Box::new(expr),
                                     kind: FieldAccess::Deref,
@@ -92,7 +219,7 @@ impl<'s> Parser<'s> {
                     let end = self.bump()?;
 
                     expr = Expr {
-                        span: expr.span + end.span,
+                        span: expr.span.clone() + end.span,
                         kind: ExprKind::Call {
                             value: Box::new(expr),
                             args,
@@ -105,9 +232,9 @@ impl<'s> Parser<'s> {
                     // `id = ` => named args
                     if self.check(TokenKind::Id) && self.check_next(TokenKind::Eq) {
                         let args = self.thin_sep_by(TokenKind::Comma, |p| {
-                            let name = self.expect(TokenKind::Id)?;
-                            self.expect(TokenKind::Eq)?;
-                            let value = self.expr()?;
+                            let name = p.expect(TokenKind::Id)?;
+                            p.expect(TokenKind::Eq)?;
+                            let value = p.expr()?;
 
                             Ok(StructFieldInit {
                                 span: name.span.clone() + value.span.clone(),
@@ -118,7 +245,7 @@ impl<'s> Parser<'s> {
                         let end = self.expect(TokenKind::Rparen)?;
 
                         expr = Expr {
-                            span: expr.span + end.span,
+                            span: expr.span.clone() + end.span,
                             kind: ExprKind::Struct {
                                 ty: Box::new(expr),
                                 fields: StructInitFields::Named(args),
@@ -131,7 +258,7 @@ impl<'s> Parser<'s> {
                         let end = self.expect(TokenKind::Rparen)?;
 
                         expr = Expr {
-                            span: expr.span + end.span,
+                            span: expr.span.clone() + end.span,
                             kind: ExprKind::Struct {
                                 ty: Box::new(expr),
                                 fields: StructInitFields::Ordered(args),
@@ -156,17 +283,18 @@ impl<'s> Parser<'s> {
                     TokenKind::Amp => UnOp::AddressOf,
                     _ => unreachable!(),
                 };
+                let start = tok.span.clone();
                 let value = self.unary_expr()?;
 
                 Ok(Expr {
-                    span: tok.span.clone() + value.span,
+                    span: start + value.span.clone(),
                     kind: ExprKind::Un {
                         value: Box::new(value),
                         op,
                     },
                 })
             }
-            _ => Ok(self.postfix_expr()),
+            _ => self.postfix_expr(),
         }
     }
 
