@@ -239,6 +239,7 @@ pub enum ConstValue {
         fields: Vec<StructField>,
     },
     Enum {
+        ty: Option<TypeHint>,
         members: Vec<EnumMember>,
     },
     Proc {
@@ -275,7 +276,14 @@ pub struct ConstDecl {
 pub struct VarDecl {
     pub name: String,
     pub hint: Option<TypeHint>,
-    pub value: Expr,
+    pub value: Option<Expr>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum DeclInit {
+    Const,
+    Var,
+    None,
 }
 
 #[derive(Clone, Debug)]
@@ -288,6 +296,7 @@ pub enum DeclKind {
 pub struct Decl {
     pub span: Span,
     pub kind: DeclKind,
+    pub init: DeclInit,
 }
 
 impl Decl {

@@ -8,6 +8,7 @@ use thiserror::Error;
 #[derive(Error, Diagnostic, Debug)]
 pub enum ParseError {
     #[error(transparent)]
+    #[diagnostic(transparent)]
     Lex(#[from] LexError),
     #[error("unexpected token `{got:?}`. expected `{expected:?}`")]
     #[diagnostic(code(parse::unexpected_tk))]

@@ -1,0 +1,525 @@
+#use "std/alloc.ant";
+#link "libm";
+
+sin    :: extern "sin" |a: f64| -> f64;
+c_exit :: extern "exit" |code: s32| -> !;
+
+MAX_ENEMIES :: 64;
+GRAVITY     :: 9.81;
+TITLE       :: "ant demo";
+DEBUG       :: false;
+A           :: B + 1;
+B           :: 10;
+C           :: size_of(s32);
+_hidden_1   :: 17;
+
+Color :: enum {
+  RED;
+  GREEN;
+  BLUE;
+}
+
+
+TileKind :: enum u8 {
+  EMPTY;
+  WALL;
+  DOOR;
+}
+
+HttpStatus :: enum u16 {
+  OK               :: 200;
+  CREATED;
+  STATUS_NOT_FOUND :: 404;
+}
+
+Error :: enum {
+  NONE;
+  NOT_FOUND;
+  DENIED;
+  OUT_OF_MEMORY;
+}
+
+Point :: struct { x: s32; y: s32; }
+
+Rect :: struct {
+  min: Point;
+  max: Point;
+}
+
+Entity :: struct {
+  id:     s32;
+  name:   []u8;
+  health: s32;
+  alive:  bool;
+  tags:   [4]u8;
+  pos:    Point;
+}
+
+Node :: struct {
+  value: s32;
+  next:  *Node;
+}
+
+Handler :: struct {
+  id: s32;
+  cb: |s32| -> s32;
+  op: |s32, s32| -> s32;
+}
+
+File :: struct { fd: s32; }
+
+add :: |a: s32, b: s32| -> s32 { return a + b; }
+
+greet :: || { }
+
+noop :: || {
+  return;
+}
+
+sign :: |x: s32| -> s32 {
+  if x < 0 { return -1; }
+  if x > 0 { return 1; }
+  return 0;
+}
+
+
+log_line :: |level: s32| {
+  if level < 2 { return; }
+}
+
+increment :: |p: *s32| {
+  p.* += 1;
+}
+
+
+minmax :: |a: s32, b: s32| -> (s32, s32) {
+  if a < b { return .(a, b); }
+  return .(b, a);
+}
+
+parse_digit :: |c: u8| -> (s32, bool) {
+  if c < '0' || c > '9' { return .(0, false); }
+  return .(c as s32 - '0' as s32, true);
+}
+
+open_file :: |path: []u8| -> (*File, Error) {
+  if path.len == 0 { return .(nil, NOT_FOUND); }
+  return .(nil, NONE);
+}
+
+
+fact :: |n: s64| -> s64 {
+  if n <= 1 { return 1; }
+  return n * fact(n - 1);
+}
+
+is_even :: |n: s32| -> bool {
+  if n == 0 { return true; }
+  return is_odd(n - 1);
+}
+
+is_odd :: |n: s32| -> bool {
+  if n == 0 { return false; }
+  return is_even(n - 1);
+}
+
+double :: |x: s32| -> s32 { return x * 2; }
+
+apply :: |f: |s32| -> s32, x: s32| -> s32 {
+  return f(x);
+}
+
+apply_bin :: |f: |s32, s32| -> s32, a: s32, b: s32| -> s32 {
+  return f(a, b);
+}
+
+fail_hard :: |code: s32| -> ! {
+  c_exit(code);
+}
+
+
+
+find :: |items: []Entity, id: s32| -> *Entity {
+  for i := 0; i < items.len; i += 1 {
+    if items[i].id == id { return &items[i]; }
+  }
+  return nil;
+}
+
+sum :: |values: []s32| -> s32 {
+  total : s32 = 0;
+  for i := 0; i < values.len; i += 1 {
+    total += values[i];
+  }
+  return total;
+}
+
+literals :: || {
+  i1 := 42;
+  i2 := 1_000_000;
+
+  f1 := 3.14;
+  f2 := 2.5e10;
+  f3 := 1e-3;
+
+  t  := true;
+  f  := false;
+  np : *s32 = nil;
+
+  s1 := "hello, world!";
+  s2 := "hello,\n Mike!";
+  s3 := "🏆 winner!";
+  s4 := "\n \r \t \x{41} \u{0041} \U{0001F3C6} \" \0";
+  s5 := "";
+
+  c1 := 'a';
+  c2 : s32 = '\n';
+  c3 := '\'';
+  c4 := '\\';
+  digit := c1 >= '0' && c1 <= '9';
+}
+
+types :: || {
+  v1 : s8  = 127;
+  v2 : s16 = 32_767;
+  v3 : s32 = 1;
+  v4 : s64 = 9_000_000_000;
+  v5 : u8  = 255;
+  v6 : u16 = 65_535;
+  v7 : u32 = 1;
+  v8 : u64 = 1;
+  v9 : f32 = 0.25;
+  v10 : f64 = 0.5;
+  alive : bool = true;
+  if alive { /* ... */ }
+
+  a : s32   = 478;
+  b : *s32  = &a;
+  c : **s32 = &b;
+  d : s32   = b.*;
+  e : s32   = c.*.*;
+  buf : *u8 = nil;
+
+  row  : [8]u8;
+  grid : [3][3]s32;
+  ax : [2]u8 = .[1, 2];
+  bx : [3]u8 = .[3, 4, 5];
+  names : [2][]u8 = .[ax as []u8, bx as []u8];
+
+  nums : [4]s32 = .[1, 2, 3, 4];
+  view : []s32  = nums as []s32;
+  print_count := view.len;
+  raw : *s32 = view.data;
+
+  th();
+}
+
+casts :: || {
+  f : f32 = 3.9;
+  i := f as s32;
+  b := 300 as u8;
+  n : s32 = 5;
+  x := n as f64 * 0.5;
+  wide := n as s64 as f64;
+  y := -n as s64;
+  z := (n + 1) as u8;
+  col := 1 as Color;
+  num := BLUE as s32;
+}
+
+declarations :: || {
+  count : s32;
+  score := 10;
+  ratio := 0.5;
+  flag  : bool = false;
+  buf   : [4]u8 = .[0, 0, 0, 0];
+
+  a : s32  = 0;
+  a : bool = true;
+}
+
+expressions :: || {
+  a := 7;
+  b := 2;
+  c := 3;
+  x := 4;
+  flag := true;
+  p : *s32 = &x;
+
+  sum_  := a + b;
+  diff  := a - b;
+  prod  := a * b;
+  quot  := a / b;
+  rem   := a % b;
+  mask  := a & 3;
+  orv   := a | 3;
+  xorv  := a ^ 3;
+  shl   := a << 2;
+  shr   := a >> 1;
+  big   := a > b;
+
+  prec1 := 1 + 2 * 3 - 4 / 2 % 3;
+  prec2 := 1 << 3 >> 1;
+  prec3 := 17 & 3 ^ 0 | 1;
+  prec4 := a < b && b <= c || a == c && !(a != b);
+  prec5 := (a + b) * (c - 1);
+  prec6 := a == b || a != c && a >= b;
+
+  neg  := -x;
+  nn   := !flag;
+  addr := &x;
+  deref := p.*;
+  negneg := - -x;
+  notnot := !!flag;
+  negcast := -a as s64;
+
+  ok1 := a < b;
+  ok2 := a <= b;
+  ok3 := a > b;
+  ok4 := a >= b;
+  ok5 := a == b;
+  ok6 := a != b;
+
+  s := size_of(s32);
+  s2 := size_of([10]u8);
+  s3 := size_of(Point);
+  s4 := size_of(*Entity);
+  s5 := size_of([]u8);
+
+    x = 10;
+  x += 5;
+  x -= 1;
+  x *= 2;
+  x /= 3;
+  x %= 4;
+  x &= 7;
+  x |= 8;
+  x ^= 1;
+
+  grid : [3]s32;
+  i := 1;
+  grid[i] *= 2;
+  p.* = 20;
+  p.* += 1;
+}
+
+tructs :: || {
+  p1 := Point.{3, 4};
+  p2 := Point.{x = 1, y = 2};
+  p3 := Point.{y = 9, x = 8};
+  p4 := Point.{};
+  e  := Entity.{id = 7, name = "orc", health = 100, alive = true};
+  r  := Rect.{Point.{0, 0}, Point.{10, 10}};
+  r2 := Rect.{min = Point.{0, 0}, max = Point.{x = 5, y = 5}};
+
+  e.health -= 10;
+  e.pos.x = 5;
+  e.pos.y += 1;
+  e.tags[2] = 1;
+
+  pe := &e;
+  pe.health = 50;
+  pe.*.health = 60;
+  pe.pos.x = 1;
+
+  copy := e;
+  copy.id = 8;
+
+  n2 := Node.{2, nil};
+  n1 := Node.{1, &n2};
+  v := n1.next.value;
+  w := n1.next.*.value;
+
+  h := Handler.{id = 1, cb = double, op = add};
+  q := h.cb(21);
+  q2 := h.op(1, 2);
+
+  rect_w := r.max.x - r.min.x;
+}
+
+enums :: || {
+  c : Color = GREEN;
+  n := BLUE;
+  c2 := 1 as Color;
+  k : TileKind = WALL;
+  st := OK;
+  code := STATUS_NOT_FOUND as u16;
+  err := NONE;
+  if err != NONE { return; }
+  if c == RED || c == GREEN { }
+}
+
+arrays_slices :: || {
+  scores : [5]s32;
+  scores[0] = 90;
+  scores[4] = 75;
+  n := scores.len;
+
+  board : [3][3]u8 = .[
+    .[1, 2, 3],
+    .[4, 5, 6],
+    .[7, 8, 9]
+  ];
+  board[1][2] = 7;
+
+  primes : [4]s32 = .[2, 3, 5, 7];
+  origin : [2]f32;
+
+  nums : [3]s32 = .[4, 5, 6];
+  result := sum(nums as []s32);
+  view : []s32 = nums as []s32;
+  view[0] = 40;
+  l := view.len;
+  d := view.data;
+
+  idx := 2;
+  v := nums[idx];
+  v2 := view[view.len - 1];
+
+  ptr := d;
+  q := ptr[1];
+  ptr[0] = 1;
+
+  empty : [0]s32;
+}
+
+pointers :: || {
+  x := 10;
+  p := &x;
+  y := p.*;
+  p.* = 20;
+
+  pp := &p;
+  pp.*.* = 30;
+
+  np : *s32 = nil;
+  if np != nil { np.* = 0; }
+  if p != nil && p.* > 0 { }
+
+  inc_n : s32 = 5;
+  increment(&inc_n);
+  increment(p);
+}
+
+control_flow :: |health: s32| -> s32 {
+  state := 0;
+  if health <= 0 {
+    state = 3;
+  } else if health < 20 {
+    state = 2;
+  } else if health < 50 {
+    state = 1;
+  } else {
+    state = 0;
+  }
+
+  if health == 100 { state = 9; }
+
+  n := 100;
+  steps := 0;
+  while n > 1 {
+    if n % 2 == 0 { n /= 2; } else { n = n * 3 + 1; }
+    steps += 1;
+  }
+
+  while true { break; }
+
+  for i := 0; i < 10; i += 1 {
+    steps += i;
+  }
+
+  for i : u64 = 0; i < 4; i += 1 {
+    steps += 1;
+  }
+
+  for i := 10; i > 0; i -= 2 { }
+
+  j : s32 = 0;
+  for j = 0; j < 3; j += 1 { }
+
+  for i := 0; i < 100; i += 1 {
+    if i % 2 == 1 { continue; }
+    if i > 20 { break; }
+    for m := 0; m < 3; m += 1 {
+      if m == 1 { continue; }
+      if m == 2 { break; }
+    }
+  }
+
+  return state + steps;
+}
+
+efers :: |path: []u8| -> bool {
+  f := Point.{1, 2};
+  defer increment(&f.x);
+
+  buf := alloc(4096);
+  defer free(buf);
+
+  e := alloc(size_of(Entity)) as *Entity;
+  defer free(e);
+  e.* = Entity.{id = 1, name = "hero"};
+  e.health += 10;
+
+  defer {
+    greet();
+    noop();
+  }
+
+  count : s32 = 64;
+  bytes := size_of(Entity) * count as u64;
+  list := alloc(bytes) as *Entity;
+  defer free(list);
+  for i := 0; i < count; i += 1 {
+    list[i] = Entity.{id = i};
+  }
+
+  if path.len == 0 {
+    return false;
+  }
+  return true;
+}
+
+errors :: || {
+  text : [2]u8 = .['4', '2'];
+  // v, ok := parse_digit(text[0]);
+  // if !ok { return; }
+
+  // file, err := open_file("data.bin");
+  // if err != NONE { return; }
+
+  // lo, hi := minmax(9, 4);
+  // r := minmax(9, 4);
+  // low := r[0];
+  // high := r[1];
+}
+
+procs_as_values :: || {
+  r1 := apply(double, 21);
+  r2 := apply_bin(add, 1, 2);
+  f  : Unary = double;
+  g  := double;
+  r3 := f(3);
+  r4 := g(4);
+}
+
+main :: || -> s32 {
+  literals();
+  types();
+  casts();
+  declarations();
+  expressions();
+  structs();
+  enums();
+  arrays_slices();
+  pointers();
+  errors();
+  procs_as_values();
+
+  x := control_flow(42);
+  ok := defers("x");
+
+  defer greet();
+  if DEBUG { return 1; }
+  return 0;
+}

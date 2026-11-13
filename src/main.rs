@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{fs, path::PathBuf, str::FromStr, sync::Arc};
 
 use miette::NamedSource;
 
@@ -8,27 +8,10 @@ pub mod lex;
 pub mod parse;
 
 fn main() {
-    let source = r#"
-#use "io.ant";
+    let source = fs::read_to_string(PathBuf::from_str("tests/parser/test.ant").unwrap()).unwrap();
 
-main :: || {
-    greetings := .[
-    "Hello, Sailor!",
-    "Hola, Marinero!",
-    "Привет, Моряк!",
-    "Прывітанне, марак!",
-    "Привіт, моряку",
-    "Hallo, Seemann!",
-    "やあ、船乗りさん"
-    ];
-    for i := 0; i < greetings.len; i += 1 {
-    println("Hello, world!");
-    }
-}
-"#;
-
-    let file = Arc::new(NamedSource::new("test", source.to_owned()));
-    let lexer = Lexer::new(file.clone(), source);
+    let file = Arc::new(NamedSource::new("test", source.clone()));
+    let lexer = Lexer::new(file.clone(), &source);
     let mut parser = Parser::new(file, lexer).unwrap();
     let result = parser.program();
     match result {

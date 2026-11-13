@@ -185,7 +185,10 @@ impl<'s> Lexer<'s> {
         match ch {
             Some('n') => Ok('\n'),
             Some('r') => Ok('\r'),
+            Some('t') => Ok('\t'),
+            Some('0') => Ok('\0'),
             Some('"') => Ok('"'),
+            Some('\'') => Ok('\''),
             Some('`') => Ok('`'),
             Some('\\') => Ok('\\'),
             Some('u') => self.scan_unicode_codepoint(true),
@@ -264,9 +267,19 @@ impl<'s> Lexer<'s> {
     }
 
     fn eat_digits(&mut self, buffer: &mut String) {
-        while self.is_digit() && !self.is_eof() {
-            buffer.push(self.current.unwrap());
-            self.advance();
+        loop {
+            if self.is_digit() {
+                buffer.push(self.current.unwrap());
+                self.advance();
+                continue;
+            }
+
+            if self.current == Some('_') {
+                self.advance();
+                continue;
+            }
+
+            break;
         }
     }
 
@@ -356,7 +369,7 @@ impl<'s> Lexer<'s> {
         self.advance();
         self.advance();
 
-        while !(self.current == Some(']') && self.next == Some('#')) {
+        while !(self.current == Some('*') && self.next == Some('/')) {
             if self.is_eof() {
                 return Err(LexError::UnterminatedComment {
                     src: self.source.clone(),
@@ -386,8 +399,9 @@ impl<'s> Lexer<'s> {
                 match self.next {
                     Some('*') => self.skip_multiline_comment()?,
                     Some('/') => self.skip_comment(),
-                    _ => continue,
+                    _ => break,
                 }
+                continue;
             }
 
             break;
@@ -434,7 +448,9 @@ impl<'s> Iterator for Lexer<'s> {
     type Item = LexResult<Token>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        self.skip_trivia();
+        if let Err(e) = self.skip_trivia() {
+            return Some(Err(e));
+        }
 
         match (self.current, self.next) {
             (Some('+'), Some('=')) => Some(self.advance_twice_with(TokenKind::PlusEq, "+=")),
@@ -444,6 +460,7 @@ impl<'s> Iterator for Lexer<'s> {
             (Some('%'), Some('=')) => Some(self.advance_twice_with(TokenKind::PercentEq, "%=")),
             (Some('&'), Some('=')) => Some(self.advance_twice_with(TokenKind::AmpEq, "&=")),
             (Some('|'), Some('=')) => Some(self.advance_twice_with(TokenKind::BarEq, "|=")),
+            (Some('^'), Some('=')) => Some(self.advance_twice_with(TokenKind::CaretEq, "^=")),
             (Some(':'), Some('=')) => Some(self.advance_twice_with(TokenKind::Walrus, ":=")),
             (Some('='), Some('=')) => Some(self.advance_twice_with(TokenKind::DoubleEq, "==")),
             (Some('!'), Some('=')) => Some(self.advance_twice_with(TokenKind::BangEq, "!=")),
@@ -472,6 +489,7 @@ impl<'s> Iterator for Lexer<'s> {
             (Some(','), _) => Some(self.advance_with(TokenKind::Comma, ",")),
             (Some(';'), _) => Some(self.advance_with(TokenKind::Semi, ";")),
             (Some(':'), _) => Some(self.advance_with(TokenKind::Colon, ":")),
+            (Some('='), _) => Some(self.advance_with(TokenKind::Eq, "=")),
             (Some('('), _) => Some(self.advance_with(TokenKind::Lparen, "(")),
             (Some(')'), _) => Some(self.advance_with(TokenKind::Rparen, ")")),
             (Some('['), _) => Some(self.advance_with(TokenKind::Lbracket, "[")),
@@ -488,7 +506,8 @@ impl<'s> Iterator for Lexer<'s> {
                     Some(Ok(self.advance_id_or_kw()))
                 } else {
                     Some(Err(LexError::UnexpectedChar {
-                        ch,
+                        ch: ch,
+                        code: ch.into(),
                         src: self.source.clone(),
                         span: (self.bytes..self.bytes).into(),
                     }))

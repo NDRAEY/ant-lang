@@ -9,16 +9,17 @@ use crate::{
     },
     parse::{
         ast::{
-            AssignOp, BinOp, Block, ConstDecl, ConstValue, Decl, DeclKind, DeferKind, Directive,
-            EnumMember, Expr, ExprKind, FieldAccess, Lit, ProcParam, Program, Stmt, StmtKind,
-            StructField, StructFieldInit, StructInitFields, TypeHint, TypeHintKind, UnOp, VarDecl,
+            AssignOp, BinOp, Block, ConstDecl, ConstValue, Decl, DeclInit, DeclKind, DeferKind,
+            Directive, EnumMember, Expr, ExprKind, FieldAccess, Lit, ProcParam, Program, Stmt,
+            StmtKind, StructField, StructFieldInit, StructInitFields, TypeHint, TypeHintKind, UnOp,
+            VarDecl,
         },
         errors::ParseError,
     },
 };
 use miette::NamedSource;
-use std::{io::SeekFrom::End, sync::Arc};
-use thin_vec::{ThinVec, thin_vec};
+use std::sync::Arc;
+use thin_vec::ThinVec;
 
 pub type ParseResult<T> = Result<T, ParseError>;
 
@@ -154,7 +155,9 @@ impl<'s> Parser<'s> {
             TokenKind::DotBracket => self.array_expr(),
             TokenKind::DotParen => self.tuple_expr(),
             TokenKind::SizeOf => {
+                self.expect(TokenKind::Lparen)?;
                 let ty = self.type_hint()?;
+                self.expect(TokenKind::Rparen)?;
 
                 Ok(Expr {
                     span: tok.span.clone() + ty.span.clone(),
@@ -190,7 +193,7 @@ impl<'s> Parser<'s> {
             match self.peek()?.kind {
                 TokenKind::Dot => {
                     let tok = self.bump()?;
-                    match tok.kind {
+                    match self.peek()?.kind {
                         TokenKind::Id => {
                             let name = self.expect(TokenKind::Id)?;
                             expr = Expr {
@@ -230,6 +233,19 @@ impl<'s> Parser<'s> {
                         },
                     }
                 }
+                TokenKind::Lbracket => {
+                    let start = self.bump()?;
+                    let index = self.expr()?;
+                    let end = self.expect(TokenKind::Rbracket)?;
+
+                    expr = Expr {
+                        span: start.span + end.span,
+                        kind: ExprKind::Index {
+                            value: Box::new(expr),
+                            index: Box::new(index),
+                        },
+                    }
+                }
                 TokenKind::DotBrace => {
                     self.bump()?;
 
@@ -238,7 +254,7 @@ impl<'s> Parser<'s> {
                         let (end, args) = self.thin_sep_by(
                             TokenKind::Comma,
                             None,
-                            Some(TokenKind::Rparen),
+                            Some(TokenKind::Rbrace),
                             |p| {
                                 let name = p.expect(TokenKind::Id)?;
                                 p.expect(TokenKind::Eq)?;
@@ -265,7 +281,7 @@ impl<'s> Parser<'s> {
                         let (end, args) = self.thin_sep_by(
                             TokenKind::Comma,
                             None,
-                            Some(TokenKind::Rparen),
+                            Some(TokenKind::Rbrace),
                             |p| p.expr(),
                         )?;
 
@@ -289,6 +305,7 @@ impl<'s> Parser<'s> {
         let tok = self.peek()?;
         match tok.kind {
             TokenKind::Minus | TokenKind::Bang | TokenKind::Amp => {
+                let tok = self.bump()?;
                 let op = match tok.kind {
                     TokenKind::Minus => UnOp::Neg,
                     TokenKind::Bang => UnOp::Not,
@@ -311,22 +328,22 @@ impl<'s> Parser<'s> {
     }
 
     fn cast_expr(&mut self) -> ParseResult<Expr> {
-        let value = self.unary_expr()?;
+        let mut expr = self.unary_expr()?;
 
-        if self.check(TokenKind::As) {
+        while self.check(TokenKind::As) {
             self.bump()?;
             let ty = self.type_hint()?;
 
-            Ok(Expr {
-                span: value.span.clone() + ty.span.clone(),
+            expr = Expr {
+                span: expr.span.clone() + ty.span.clone(),
                 kind: ExprKind::Cast {
-                    value: Box::new(value),
+                    value: Box::new(expr),
                     ty,
                 },
-            })
-        } else {
-            Ok(value)
+            };
         }
+
+        Ok(expr)
     }
 
     fn mul_expr(&mut self) -> ParseResult<Expr> {
@@ -846,6 +863,7 @@ impl<'s> Parser<'s> {
                     })?;
 
                 let result = if self.check(TokenKind::Arrow) {
+                    self.bump()?;
                     Some(Box::new(self.type_hint()?))
                 } else {
                     None
@@ -932,6 +950,12 @@ impl<'s> Parser<'s> {
     fn enum_value(&mut self) -> ParseResult<ConstValue> {
         self.bump()?;
 
+        let ty = if self.check(TokenKind::Lbrace) {
+            None
+        } else {
+            Some(self.type_hint()?)
+        };
+
         let (_, members) = self.sep_by(
             TokenKind::Semi,
             Some(TokenKind::Lbrace),
@@ -953,7 +977,7 @@ impl<'s> Parser<'s> {
             },
         )?;
 
-        Ok(ConstValue::Enum { members })
+        Ok(ConstValue::Enum { ty, members })
     }
 
     fn proc_value(&mut self) -> ParseResult<ConstValue> {
@@ -991,6 +1015,7 @@ impl<'s> Parser<'s> {
     }
 
     fn extern_proc_value(&mut self) -> ParseResult<ConstValue> {
+        self.bump()?;
         let name = self.expect(TokenKind::String)?.lexeme;
 
         let (_, params) = self.sep_by(
@@ -1042,55 +1067,57 @@ impl<'s> Parser<'s> {
 
     fn declaration(&mut self) -> ParseResult<Decl> {
         let name = self.bump()?;
-
         let tok = self.bump()?;
-        let (hint, is_const) = match tok.kind {
-            TokenKind::DoubleColon => (None, true),
-            TokenKind::Walrus => (None, false),
+
+        let (hint, init) = match tok.kind {
+            TokenKind::DoubleColon => (None, DeclInit::Const),
+            TokenKind::Walrus => (None, DeclInit::Var),
             TokenKind::Colon => {
                 let hint = self.type_hint()?;
-                let is_const = if self.check(TokenKind::Colon) {
+                let init = if self.check(TokenKind::Colon) {
                     self.bump()?;
-                    true
+                    DeclInit::Const
+                } else if self.check(TokenKind::Eq) {
+                    self.bump()?;
+                    DeclInit::Var
                 } else {
-                    self.expect(TokenKind::Eq)?;
-                    false
+                    DeclInit::None
                 };
-                (Some(hint), is_const)
+                (Some(hint), init)
             }
             other => {
                 return Err(ParseError::ExpectedOneOf {
                     got: other,
-                    expected: vec![TokenKind::DoubleColon, TokenKind::Colon],
+                    expected: vec![TokenKind::DoubleColon, TokenKind::Walrus, TokenKind::Colon],
                     src: self.source.clone(),
                     span: tok.span.1.clone().into(),
                 });
             }
         };
 
-        let kind = if is_const {
-            let value = self.constant_value()?;
-
-            DeclKind::Const(ConstDecl {
+        let kind = match init {
+            DeclInit::Const => DeclKind::Const(ConstDecl {
                 name: name.lexeme,
                 hint,
-                value,
-            })
-        } else {
-            let value = self.expr()?;
-
-            DeclKind::Var(VarDecl {
+                value: self.constant_value()?,
+            }),
+            DeclInit::Var => DeclKind::Var(VarDecl {
                 name: name.lexeme,
                 hint,
-                value,
-            })
+                value: Some(self.expr()?),
+            }),
+            DeclInit::None => DeclKind::Var(VarDecl {
+                name: name.lexeme,
+                hint,
+                value: None,
+            }),
         };
 
         let end = self.prev()?;
-
         Ok(Decl {
             span: name.span + end.span.clone(),
             kind,
+            init,
         })
     }
 

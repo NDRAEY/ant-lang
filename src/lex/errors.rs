@@ -5,10 +5,11 @@ use thiserror::Error;
 /// Defines a lexical analysis error
 #[derive(Error, Diagnostic, Debug)]
 pub enum LexError {
-    #[error("unexpected character `{ch}`.")]
+    #[error("unexpected character `{ch}` ({code}).")]
     #[diagnostic(code(lex::unexpected_char))]
     UnexpectedChar {
         ch: char,
+        code: u32,
         #[source_code]
         src: Arc<NamedSource<String>>,
         #[label("try to remove this character.")]
@@ -35,7 +36,7 @@ pub enum LexError {
     UnterminatedComment {
         #[source_code]
         src: Arc<NamedSource<String>>,
-        #[label("use `]#` to terminate comment")]
+        #[label("use `*/` to terminate comment")]
         span: SourceSpan,
     },
     #[error("invalid escape sequence.")]
