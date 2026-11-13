@@ -45,19 +45,25 @@ impl<'s> Lexer<'s> {
     }
 
     fn advance_with(&mut self, tk: TokenKind, lexeme: &str) -> LexResult<Token> {
+        let before = self.bytes;
         self.advance();
+        let after = self.bytes;
+
         Ok(Token::new(
-            Span(self.source.clone(), self.bytes - 1..self.bytes),
+            Span((before..after).into()),
             tk,
             lexeme.to_string(),
         ))
     }
 
     fn advance_twice_with(&mut self, tk: TokenKind, lexeme: &str) -> LexResult<Token> {
+        let before = self.bytes;
         self.advance();
         self.advance();
+        let after = self.bytes;
+
         Ok(Token::new(
-            Span(self.source.clone(), self.bytes - 2..self.bytes),
+            Span((before..after).into()),
             tk,
             lexeme.to_string(),
         ))
@@ -227,7 +233,7 @@ impl<'s> Lexer<'s> {
         self.advance();
         let end = self.bytes;
         Ok(Token::new(
-            Span(self.source.clone(), start..end),
+            Span((start..end).into()),
             TokenKind::String,
             buffer,
         ))
@@ -260,7 +266,7 @@ impl<'s> Lexer<'s> {
         self.advance();
         let end = self.bytes;
         Ok(Token::new(
-            Span(self.source.clone(), start..end),
+            Span((start..end).into()),
             TokenKind::Char,
             buffer,
         ))
@@ -308,11 +314,7 @@ impl<'s> Lexer<'s> {
             self.eat_digits(&mut buffer);
         }
 
-        Token::new(
-            Span(self.source.clone(), start..self.bytes),
-            TokenKind::Number,
-            buffer,
-        )
+        Token::new(Span((start..self.bytes).into()), TokenKind::Number, buffer)
     }
 
     fn token_kind_for_id(value: &str) -> TokenKind {
@@ -347,7 +349,7 @@ impl<'s> Lexer<'s> {
         let end = self.bytes;
 
         Token::new(
-            Span(self.source.clone(), start..end),
+            Span((start..end).into()),
             Self::token_kind_for_id(&buffer),
             buffer,
         )

@@ -4,8 +4,13 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+lasso = "0.7.3"
 miette = { version = "7.6.0", features = ["fancy"] }
+mimalloc = "0.1.52"
 rayon = "1.12.0"
 smallvec = "1.16.5"
 thin-vec = "0.2.21"
 thiserror = "2.0.21"
+
+[profile.release]
+debug = true

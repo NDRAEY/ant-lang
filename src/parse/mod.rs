@@ -29,8 +29,8 @@ pub struct Parser<'s> {
     pub(crate) source: Arc<NamedSource<String>>,
     pub(crate) lexer: Lexer<'s>,
 
-    /// Previously consumed token
-    pub(crate) previous: Option<Token>,
+    /// Previously consumed token's span
+    pub(crate) previous_span: Option<Span>,
 
     /// Current token under inspection
     pub(crate) current: Option<Token>,
@@ -47,7 +47,7 @@ impl<'s> Parser<'s> {
         Ok(Self {
             source,
             lexer,
-            previous: None,
+            previous_span: None,
             current,
             next,
         })
@@ -84,7 +84,7 @@ impl<'s> Parser<'s> {
             let hint = p.type_hint()?;
 
             Ok(ProcParam {
-                span: name.span + hint.span.clone(),
+                span: name.span + hint.span,
                 name: name.lexeme,
                 hint,
             })
@@ -100,7 +100,7 @@ impl<'s> Parser<'s> {
         let block = self.block()?;
 
         Ok(Expr {
-            span: start + block.span.clone(),
+            span: start + block.span,
             kind: ExprKind::Proc {
                 params,
                 result,
@@ -114,33 +114,33 @@ impl<'s> Parser<'s> {
         match &tok.kind {
             TokenKind::Number => Ok(if tok.lexeme.contains("e") || tok.lexeme.contains(".") {
                 Expr {
-                    span: tok.span.clone(),
+                    span: tok.span,
                     kind: ExprKind::Lit(Lit::Float(tok)),
                 }
             } else {
                 Expr {
-                    span: tok.span.clone(),
+                    span: tok.span,
                     kind: ExprKind::Lit(Lit::Int(tok)),
                 }
             }),
             TokenKind::String => Ok(Expr {
-                span: tok.span.clone(),
+                span: tok.span,
                 kind: ExprKind::Lit(Lit::String(tok)),
             }),
             TokenKind::Char => Ok(Expr {
-                span: tok.span.clone(),
+                span: tok.span,
                 kind: ExprKind::Lit(Lit::Char(tok)),
             }),
             TokenKind::True | TokenKind::False => Ok(Expr {
-                span: tok.span.clone(),
+                span: tok.span,
                 kind: ExprKind::Lit(Lit::Bool(tok)),
             }),
             TokenKind::Nil => Ok(Expr {
-                span: tok.span.clone(),
+                span: tok.span,
                 kind: ExprKind::Lit(Lit::Nil),
             }),
             TokenKind::Id => Ok(Expr {
-                span: tok.span.clone(),
+                span: tok.span,
                 kind: ExprKind::Id(tok.lexeme),
             }),
             TokenKind::Lparen => {
@@ -148,7 +148,7 @@ impl<'s> Parser<'s> {
                 let end = self.expect(TokenKind::Rparen)?;
 
                 Ok(Expr {
-                    span: tok.span.clone() + end.span.clone(),
+                    span: tok.span + end.span,
                     kind: expr.kind,
                 })
             }
@@ -160,7 +160,7 @@ impl<'s> Parser<'s> {
                 self.expect(TokenKind::Rparen)?;
 
                 Ok(Expr {
-                    span: tok.span.clone() + ty.span.clone(),
+                    span: tok.span + ty.span,
                     kind: ExprKind::SizeOf(ty),
                 })
             }
@@ -181,7 +181,7 @@ impl<'s> Parser<'s> {
                     TokenKind::Bar,
                 ],
                 src: self.source.clone(),
-                span: tok.span.1.clone().into(),
+                span: tok.span.clone().into(),
             }),
         }
     }
@@ -197,7 +197,7 @@ impl<'s> Parser<'s> {
                         TokenKind::Id => {
                             let name = self.expect(TokenKind::Id)?;
                             expr = Expr {
-                                span: expr.span.clone() + tok.span,
+                                span: expr.span + tok.span,
                                 kind: ExprKind::Field {
                                     value: Box::new(expr),
                                     kind: FieldAccess::Name(name.lexeme),
@@ -207,7 +207,7 @@ impl<'s> Parser<'s> {
                         TokenKind::Star => {
                             let tok = self.bump()?;
                             expr = Expr {
-                                span: expr.span.clone() + tok.span,
+                                span: expr.span + tok.span,
                                 kind: ExprKind::Field {
                                     value: Box::new(expr),
                                     kind: FieldAccess::Deref,
@@ -261,7 +261,7 @@ impl<'s> Parser<'s> {
                                 let value = p.expr()?;
 
                                 Ok(StructFieldInit {
-                                    span: name.span.clone() + value.span.clone(),
+                                    span: name.span + value.span,
                                     name: name.lexeme,
                                     value,
                                 })
@@ -269,7 +269,7 @@ impl<'s> Parser<'s> {
                         )?;
 
                         expr = Expr {
-                            span: expr.span.clone() + end,
+                            span: expr.span + end,
                             kind: ExprKind::Struct {
                                 ty: Box::new(expr),
                                 fields: StructInitFields::Named(args),
@@ -286,7 +286,7 @@ impl<'s> Parser<'s> {
                         )?;
 
                         expr = Expr {
-                            span: expr.span.clone() + end,
+                            span: expr.span + end,
                             kind: ExprKind::Struct {
                                 ty: Box::new(expr),
                                 fields: StructInitFields::Ordered(args),
@@ -312,11 +312,11 @@ impl<'s> Parser<'s> {
                     TokenKind::Amp => UnOp::AddressOf,
                     _ => unreachable!(),
                 };
-                let start = tok.span.clone();
+                let start = tok.span;
                 let value = self.unary_expr()?;
 
                 Ok(Expr {
-                    span: start + value.span.clone(),
+                    span: start + value.span,
                     kind: ExprKind::Un {
                         value: Box::new(value),
                         op,
@@ -335,7 +335,7 @@ impl<'s> Parser<'s> {
             let ty = self.type_hint()?;
 
             expr = Expr {
-                span: expr.span.clone() + ty.span.clone(),
+                span: expr.span + ty.span,
                 kind: ExprKind::Cast {
                     value: Box::new(expr),
                     ty,
@@ -365,7 +365,7 @@ impl<'s> Parser<'s> {
                 let rhs = self.cast_expr()?;
 
                 lhs = Expr {
-                    span: lhs.span.clone() + rhs.span.clone(),
+                    span: lhs.span + rhs.span,
                     kind: ExprKind::Bin {
                         lhs: Box::new(lhs),
                         rhs: Box::new(rhs),
@@ -395,7 +395,7 @@ impl<'s> Parser<'s> {
                 let rhs = self.mul_expr()?;
 
                 lhs = Expr {
-                    span: lhs.span.clone() + rhs.span.clone(),
+                    span: lhs.span + rhs.span,
                     kind: ExprKind::Bin {
                         lhs: Box::new(lhs),
                         rhs: Box::new(rhs),
@@ -425,7 +425,7 @@ impl<'s> Parser<'s> {
                 let rhs = self.add_expr()?;
 
                 lhs = Expr {
-                    span: lhs.span.clone() + rhs.span.clone(),
+                    span: lhs.span + rhs.span,
                     kind: ExprKind::Bin {
                         lhs: Box::new(lhs),
                         rhs: Box::new(rhs),
@@ -448,7 +448,7 @@ impl<'s> Parser<'s> {
 
             let rhs = self.shift_expr()?;
             lhs = Expr {
-                span: lhs.span.clone() + rhs.span.clone(),
+                span: lhs.span + rhs.span,
                 kind: ExprKind::Bin {
                     lhs: Box::new(lhs),
                     rhs: Box::new(rhs),
@@ -468,7 +468,7 @@ impl<'s> Parser<'s> {
 
             let rhs = self.bit_and_expr()?;
             lhs = Expr {
-                span: lhs.span.clone() + rhs.span.clone(),
+                span: lhs.span + rhs.span,
                 kind: ExprKind::Bin {
                     lhs: Box::new(lhs),
                     rhs: Box::new(rhs),
@@ -488,7 +488,7 @@ impl<'s> Parser<'s> {
 
             let rhs = self.bit_xor_expr()?;
             lhs = Expr {
-                span: lhs.span.clone() + rhs.span.clone(),
+                span: lhs.span + rhs.span,
                 kind: ExprKind::Bin {
                     lhs: Box::new(lhs),
                     rhs: Box::new(rhs),
@@ -527,7 +527,7 @@ impl<'s> Parser<'s> {
                 let rhs = self.bit_and_expr()?;
 
                 lhs = Expr {
-                    span: lhs.span.clone() + rhs.span.clone(),
+                    span: lhs.span + rhs.span,
                     kind: ExprKind::Bin {
                         lhs: Box::new(lhs),
                         rhs: Box::new(rhs),
@@ -550,7 +550,7 @@ impl<'s> Parser<'s> {
 
             let rhs = self.compare_expr()?;
             lhs = Expr {
-                span: lhs.span.clone() + rhs.span.clone(),
+                span: lhs.span + rhs.span,
                 kind: ExprKind::Bin {
                     lhs: Box::new(lhs),
                     rhs: Box::new(rhs),
@@ -571,7 +571,7 @@ impl<'s> Parser<'s> {
 
             let rhs = self.logical_and_expr()?;
             lhs = Expr {
-                span: lhs.span.clone() + rhs.span.clone(),
+                span: lhs.span + rhs.span,
                 kind: ExprKind::Bin {
                     lhs: Box::new(lhs),
                     rhs: Box::new(rhs),
@@ -599,7 +599,7 @@ impl<'s> Parser<'s> {
             Some(Box::new(if self.check(TokenKind::Lbrace) {
                 let block = self.block()?;
                 Stmt {
-                    span: start.span + block.span.clone(),
+                    span: start.span + block.span,
                     kind: StmtKind::Block(block),
                 }
             } else {
@@ -608,10 +608,10 @@ impl<'s> Parser<'s> {
         } else {
             None
         };
-        let end = self.prev()?;
+        let end = self.prev_span()?;
 
         Ok(Stmt {
-            span: start.span + end.span.clone(),
+            span: start.span + end.clone(),
             kind: StmtKind::If {
                 condition,
                 then,
@@ -627,7 +627,7 @@ impl<'s> Parser<'s> {
         let block = self.block()?;
 
         Ok(Stmt {
-            span: start.span + block.span.clone(),
+            span: start.span + block.span,
             kind: StmtKind::While { condition, block },
         })
     }
@@ -644,7 +644,7 @@ impl<'s> Parser<'s> {
         let block = self.block()?;
 
         Ok(Stmt {
-            span: start.span + block.span.clone(),
+            span: start.span + block.span,
             kind: StmtKind::For {
                 init,
                 condition,
@@ -680,7 +680,7 @@ impl<'s> Parser<'s> {
         } else {
             let value = self.expr()?;
             Ok(Stmt {
-                span: start.span + value.span.clone(),
+                span: start.span + value.span,
                 kind: StmtKind::Return(Some(value)),
             })
         }
@@ -707,7 +707,7 @@ impl<'s> Parser<'s> {
     fn block_stmt(&mut self) -> ParseResult<Stmt> {
         let block = self.block()?;
         Ok(Stmt {
-            span: block.span.clone(),
+            span: block.span,
             kind: StmtKind::Block(block),
         })
     }
@@ -715,7 +715,7 @@ impl<'s> Parser<'s> {
     fn decl_stmt(&mut self) -> ParseResult<Stmt> {
         let decl = self.declaration()?;
         Ok(Stmt {
-            span: decl.span.clone(),
+            span: decl.span,
             kind: StmtKind::Decl(decl),
         })
     }
@@ -760,7 +760,7 @@ impl<'s> Parser<'s> {
                     TokenKind::CaretEq,
                 ],
                 src: self.source.clone(),
-                span: op.span.1.into(),
+                span: op.span.into(),
             }),
         }
     }
@@ -770,7 +770,7 @@ impl<'s> Parser<'s> {
         let value = self.expr()?;
 
         Ok(Stmt {
-            span: target.span.clone() + value.span.clone(),
+            span: target.span + value.span,
             kind: StmtKind::Assign { target, op, value },
         })
     }
@@ -790,7 +790,7 @@ impl<'s> Parser<'s> {
             | TokenKind::BarEq
             | TokenKind::CaretEq => self.assign_stmt(expr),
             _ => Ok(Stmt {
-                span: expr.span.clone(),
+                span: expr.span,
                 kind: StmtKind::Expr(expr),
             }),
         }
@@ -830,7 +830,7 @@ impl<'s> Parser<'s> {
             stmts
         };
 
-        let end = self.prev()?.span.clone();
+        let end = self.prev_span()?.clone();
 
         Ok(Block {
             span: start.span + end,
@@ -852,7 +852,7 @@ impl<'s> Parser<'s> {
             TokenKind::Star => {
                 let ty = self.type_hint()?;
                 Ok(TypeHint {
-                    span: tok.span + ty.span.clone(),
+                    span: tok.span + ty.span,
                     kind: TypeHintKind::Ptr(Box::new(ty)),
                 })
             }
@@ -869,9 +869,9 @@ impl<'s> Parser<'s> {
                     None
                 };
 
-                let end = self.prev()?;
+                let end = self.prev_span()?;
                 Ok(TypeHint {
-                    span: tok.span + end.span.clone(),
+                    span: tok.span + end.clone(),
                     kind: TypeHintKind::Proc { params, result },
                 })
             }
@@ -891,7 +891,7 @@ impl<'s> Parser<'s> {
                     self.bump()?;
                     let ty = self.type_hint()?;
                     Ok(TypeHint {
-                        span: tok.span + ty.span.clone(),
+                        span: tok.span + ty.span,
                         kind: TypeHintKind::Slice(Box::new(ty)),
                     })
                 } else {
@@ -899,7 +899,7 @@ impl<'s> Parser<'s> {
                     self.expect(TokenKind::Rbracket)?;
                     let ty = self.type_hint()?;
                     Ok(TypeHint {
-                        span: tok.span + ty.span.clone(),
+                        span: tok.span + ty.span,
                         kind: TypeHintKind::Array {
                             len: amount,
                             ty: Box::new(ty),
@@ -919,7 +919,7 @@ impl<'s> Parser<'s> {
                         TokenKind::Lbracket,
                     ],
                     src: self.source.clone(),
-                    span: tok.span.1.clone().into(),
+                    span: tok.span.clone().into(),
                 });
             }
         }
@@ -937,7 +937,7 @@ impl<'s> Parser<'s> {
                 p.expect(TokenKind::Colon)?;
                 let hint = p.type_hint()?;
                 Ok(StructField {
-                    span: name.span + hint.span.clone(),
+                    span: name.span + hint.span,
                     name: name.lexeme,
                     hint: hint,
                 })
@@ -991,7 +991,7 @@ impl<'s> Parser<'s> {
                 let hint = p.type_hint()?;
 
                 Ok(ProcParam {
-                    span: name.span + hint.span.clone(),
+                    span: name.span + hint.span,
                     name: name.lexeme,
                     hint,
                 })
@@ -1028,7 +1028,7 @@ impl<'s> Parser<'s> {
                 let hint = p.type_hint()?;
 
                 Ok(ProcParam {
-                    span: name.span + hint.span.clone(),
+                    span: name.span + hint.span,
                     name: name.lexeme,
                     hint,
                 })
@@ -1090,7 +1090,7 @@ impl<'s> Parser<'s> {
                     got: other,
                     expected: vec![TokenKind::DoubleColon, TokenKind::Walrus, TokenKind::Colon],
                     src: self.source.clone(),
-                    span: tok.span.1.clone().into(),
+                    span: tok.span.into(),
                 });
             }
         };
@@ -1113,9 +1113,9 @@ impl<'s> Parser<'s> {
             }),
         };
 
-        let end = self.prev()?;
+        let end = self.prev_span()?;
         Ok(Decl {
-            span: name.span + end.span.clone(),
+            span: name.span + end.clone(),
             kind,
             init,
         })
@@ -1164,7 +1164,7 @@ impl<'s> Parser<'s> {
                                 got: other,
                                 expected: vec![TokenKind::Hash, TokenKind::Id],
                                 src: self.source.clone(),
-                                span: tok.span.1.clone().into(),
+                                span: tok.span.into(),
                             });
                         }
                     },
@@ -1187,7 +1187,7 @@ impl<'s> Parser<'s> {
         let start = if let Some(open) = open {
             self.expect(open)?.span
         } else {
-            self.peek()?.span.clone()
+            self.peek()?.span
         };
 
         if let Some(close) = close
@@ -1216,7 +1216,7 @@ impl<'s> Parser<'s> {
         let end = if let Some(close) = close {
             self.expect(close)?.span
         } else {
-            self.prev()?.span.clone()
+            self.prev_span()?.clone()
         };
 
         Ok((start + end, items))
@@ -1233,7 +1233,7 @@ impl<'s> Parser<'s> {
         let start = if let Some(open) = open {
             self.expect(open)?.span
         } else {
-            self.peek()?.span.clone()
+            self.peek()?.span
         };
 
         if let Some(close) = close
@@ -1262,7 +1262,7 @@ impl<'s> Parser<'s> {
         let end = if let Some(close) = close {
             self.expect(close)?.span
         } else {
-            self.prev()?.span.clone()
+            self.prev_span()?.clone()
         };
 
         Ok((start + end, items))
@@ -1300,12 +1300,12 @@ impl<'s> Parser<'s> {
         }
     }
 
-    /// Returns previous token.
-    /// Bails if previous token is `None`.
+    /// Returns previous token's span.
+    /// Bails if previous token's span is `None`.
     #[inline]
-    fn prev(&self) -> ParseResult<&Token> {
-        match &self.previous {
-            Some(tk) => Ok(tk),
+    fn prev_span(&self) -> ParseResult<&Span> {
+        match &self.previous_span {
+            Some(span) => Ok(span),
             None => Err(ParseError::UnexpectedEof {
                 src: self.source.clone(),
             }),
@@ -1325,7 +1325,7 @@ impl<'s> Parser<'s> {
                         got: it.kind.clone(),
                         expected: tk,
                         src: self.source.clone(),
-                        span: it.span.1.clone().into(),
+                        span: it.span.clone().into(),
                     })
                 }
             }
@@ -1338,9 +1338,12 @@ impl<'s> Parser<'s> {
     /// Returns current token and takes a step in an iterator of tokens
     #[inline]
     fn bump(&mut self) -> ParseResult<Token> {
-        self.previous = self.current.take();
+        let previous = self.current.take().unwrap();
+
+        self.previous_span = Some(previous.span);
         self.current = self.next.take();
         self.next = self.lexer.next().transpose()?;
-        Ok(self.previous.clone().unwrap())
+
+        Ok(previous)
     }
 }

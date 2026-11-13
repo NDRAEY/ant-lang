@@ -1,17 +1,13 @@
-use miette::NamedSource;
-use std::{
-    fmt::Debug,
-    ops::{Add, Range},
-    sync::Arc,
-};
+use miette::SourceSpan;
+use std::{fmt::Debug, ops::Add};
 
 /// Represents source code span
-#[derive(PartialEq, Clone, Eq)]
-pub struct Span(pub Arc<NamedSource<String>>, pub Range<usize>);
+#[derive(PartialEq, Clone, Copy, Eq)]
+pub struct Span(pub SourceSpan);
 
 impl Debug for Span {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_tuple("Span").field(&self.1).finish()
+        f.debug_tuple("Span").field(&self.0).finish()
     }
 }
 
@@ -19,14 +15,14 @@ impl Add for Span {
     type Output = Span;
 
     fn add(self, rhs: Self) -> Self::Output {
-        // Checking that files are the same
-        if self.0 != rhs.0 {
-            panic!("attemp to perform `+` operation on two spans from different files.")
-        }
+        let start = self.0.offset();
+        let end = rhs.0.offset() + rhs.0.len();
+        Span(SourceSpan::from((start, end - start)))
+    }
+}
 
-        // Calculating new span range
-        let start = self.1.start.min(rhs.1.start);
-        let end = self.1.end.max(rhs.1.end);
-        Span(self.0, start..end)
+impl Into<SourceSpan> for Span {
+    fn into(self) -> SourceSpan {
+        self.0
     }
 }
