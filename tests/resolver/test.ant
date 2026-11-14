@@ -1,0 +1,13 @@
+#use "io.ant";
+
+HttpStatus :: enum {
+    OK :: 200;
+    NOT_FOUND :: 404;
+}
+
+main :: || {
+    a := OK;
+    if a >= 3 {
+        b := 1;
+    }
+}

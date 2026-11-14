@@ -973,7 +973,7 @@ impl<'a, 'b> Parser<'a, 'b> {
                 let tok = p.expect(TokenKind::Id)?;
                 let value = if p.check(TokenKind::DoubleColon) {
                     p.bump()?;
-                    Some(Box::new(p.expr()?))
+                    Some(p.expr()?)
                 } else {
                     None
                 };

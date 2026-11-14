@@ -10,6 +10,7 @@ use crate::{
     },
     lex::Lexer,
     parse::{Parser, ast},
+    resolve::{Resolver, hir},
     util::NoHashMap,
 };
 use std::{fs, path::PathBuf};
@@ -65,9 +66,15 @@ impl CompileCtxt {
         Ok(result)
     }
 
-    pub fn compiler(&mut self) -> Result<(), CompileError> {
+    fn resolve(&mut self, files: Vec<ast::File>) -> Result<hir::Program, CompileError> {
+        let resolver = Resolver::new(self);
+        Ok(resolver.resolve(files)?)
+    }
+
+    pub fn compile(&mut self) -> Result<hir::Program, CompileError> {
         let files = self.read()?;
         let ast = self.parse(files)?;
-        Ok(())
+        let hir = self.resolve(ast.values().cloned().collect());
+        hir
     }
 }

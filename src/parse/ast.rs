@@ -226,7 +226,7 @@ pub struct StructField {
 pub struct EnumMember {
     pub span: Span,
     pub name: String,
-    pub value: Option<Box<Expr>>,
+    pub value: Option<Expr>,
 }
 
 #[derive(Clone, Debug)]
