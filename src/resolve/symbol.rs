@@ -15,6 +15,7 @@ pub struct Symbol {
     pub kind: SymbolKind,
 }
 
+#[derive(Debug)]
 pub struct SymbolTable {
     table: Vec<Symbol>,
 }

@@ -176,6 +176,7 @@ pub struct EnumMember {
 pub struct ProcParam {
     pub span: Span,
     pub name: String,
+    pub sym: SymbolId,
     pub hint: TypeHint,
 }
 

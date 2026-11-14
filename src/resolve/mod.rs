@@ -9,14 +9,13 @@ use crate::{
     resolve::{
         errors::ResolveError,
         hir::Program,
-        symbol::{Symbol, SymbolId, SymbolKind, SymbolTable},
+        symbol::{SymbolId, SymbolKind, SymbolTable},
     },
 };
 use miette::NamedSource;
 use std::{collections::HashMap, sync::Arc};
 use thin_vec::ThinVec;
 
-#[derive(Default)]
 pub struct Scope {
     pub symbols: HashMap<String, SymbolId>,
 }
@@ -58,11 +57,19 @@ impl<'a> Resolver<'a> {
         }
     }
 
+    fn push_scope(&mut self) {
+        self.scopes_chain.push(Scope::new());
+    }
+
+    fn pop_scope(&mut self) {
+        let _ = self.scopes_chain.pop();
+    }
+
     fn named_source(&self, file: FileId) -> Arc<NamedSource<String>> {
         self.ctxt.source_map.get(file).clone()
     }
 
-    pub fn lookup(&self, span: Span, name: &str) -> Result<SymbolId, ResolveError> {
+    fn lookup(&self, span: Span, name: &str) -> Result<SymbolId, ResolveError> {
         for scope in self.scopes_chain.iter().rev() {
             if let Some(sym) = scope.resolve(name) {
                 return Ok(sym);
@@ -76,43 +83,28 @@ impl<'a> Resolver<'a> {
         })
     }
 
-    pub fn insert(&mut self, span: Span, name: &str, sym: SymbolId) -> Result<(), ResolveError> {
-        if self
+    fn insert(
+        &mut self,
+        span: Span,
+        name: &str,
+        kind: SymbolKind,
+    ) -> Result<SymbolId, ResolveError> {
+        let sym = self.symbol_table.fresh(span.file, kind);
+
+        if !self
             .scopes_chain
             .last_mut()
-            .expect("(bug) scopes chain is empty")
+            .expect("bug: scopes chain is empty")
             .insert(&self.symbol_table, &name, sym)
         {
-            Ok(())
-        } else {
-            Err(ResolveError::ConstRedefinition {
+            return Err(ResolveError::ConstRedefinition {
                 name: name.to_owned(),
                 src: self.named_source(span.file),
                 span: span.span,
-            })
+            });
         }
-    }
 
-    fn resolve_tuple_expr(
-        &mut self,
-        vec: ThinVec<ast::Expr>,
-    ) -> Result<hir::ExprKind, ResolveError> {
-        Ok(hir::ExprKind::Tuple(
-            vec.into_iter()
-                .map(|a| self.resolve_expr(a))
-                .collect::<Result<ThinVec<hir::Expr>, ResolveError>>()?,
-        ))
-    }
-
-    fn resolve_array_expr(
-        &mut self,
-        vec: ThinVec<ast::Expr>,
-    ) -> Result<hir::ExprKind, ResolveError> {
-        Ok(hir::ExprKind::Array(
-            vec.into_iter()
-                .map(|a| self.resolve_expr(a))
-                .collect::<Result<ThinVec<hir::Expr>, ResolveError>>()?,
-        ))
+        Ok(sym)
     }
 
     fn resolve_type_hint(&mut self, hint: ast::TypeHint) -> Result<hir::TypeHint, ResolveError> {
@@ -150,6 +142,28 @@ impl<'a> Resolver<'a> {
                 },
             },
         })
+    }
+
+    fn resolve_tuple_expr(
+        &mut self,
+        vec: ThinVec<ast::Expr>,
+    ) -> Result<hir::ExprKind, ResolveError> {
+        Ok(hir::ExprKind::Tuple(
+            vec.into_iter()
+                .map(|a| self.resolve_expr(a))
+                .collect::<Result<ThinVec<hir::Expr>, ResolveError>>()?,
+        ))
+    }
+
+    fn resolve_array_expr(
+        &mut self,
+        vec: ThinVec<ast::Expr>,
+    ) -> Result<hir::ExprKind, ResolveError> {
+        Ok(hir::ExprKind::Array(
+            vec.into_iter()
+                .map(|a| self.resolve_expr(a))
+                .collect::<Result<ThinVec<hir::Expr>, ResolveError>>()?,
+        ))
     }
 
     fn resolve_struct_expr(
@@ -267,33 +281,46 @@ impl<'a> Resolver<'a> {
         Ok(hir::ExprKind::SizeOf(self.resolve_type_hint(ty)?))
     }
 
+    fn resolve_proc_params(
+        &mut self,
+        params: Vec<ast::ProcParam>,
+    ) -> Result<Vec<hir::ProcParam>, ResolveError> {
+        params
+            .into_iter()
+            .map(|p| {
+                let sym = self.insert(p.span, &p.name, SymbolKind::Var)?;
+                Ok(hir::ProcParam {
+                    span: p.span,
+                    name: p.name,
+                    sym,
+                    hint: self.resolve_type_hint(p.hint)?,
+                })
+            })
+            .collect::<Result<Vec<_>, ResolveError>>()
+    }
+
     fn resolve_proc_expr(
         &mut self,
         params: Vec<ast::ProcParam>,
         result: Option<ast::TypeHint>,
         block: ast::Block,
     ) -> Result<hir::ExprKind, ResolveError> {
-        self.scopes_chain.push(Scope::default());
-        let expr = Ok(hir::ExprKind::Proc {
-            params: params
-                .into_iter()
-                .map(|p| {
-                    Ok(hir::ProcParam {
-                        span: p.span,
-                        name: p.name,
-                        hint: self.resolve_type_hint(p.hint)?,
-                    })
-                })
-                .collect::<Result<Vec<_>, ResolveError>>()?,
-            result: match result {
-                Some(result) => Some(self.resolve_type_hint(result)?),
-                None => None,
-            },
-            block: self.resolve_block(block)?,
-        });
-        let _ = self.scopes_chain.pop();
+        self.push_scope();
 
-        expr
+        let params = self.resolve_proc_params(params)?;
+        let result = match result {
+            Some(result) => Some(self.resolve_type_hint(result)?),
+            None => None,
+        };
+        let block = self.resolve_block(block)?;
+
+        self.pop_scope();
+
+        Ok(hir::ExprKind::Proc {
+            params,
+            result,
+            block,
+        })
     }
 
     fn resolve_expr(&mut self, expr: ast::Expr) -> Result<hir::Expr, ResolveError> {
@@ -340,9 +367,9 @@ impl<'a> Resolver<'a> {
         then: ast::Block,
         else_: Option<Box<ast::Stmt>>,
     ) -> Result<hir::StmtKind, ResolveError> {
-        self.scopes_chain.push(Scope::default());
+        self.push_scope();
         let then = self.resolve_block(then)?;
-        let _ = self.scopes_chain.pop();
+        self.pop_scope();
 
         Ok(hir::StmtKind::If {
             condition: self.resolve_expr(condition)?,
@@ -359,9 +386,9 @@ impl<'a> Resolver<'a> {
         condition: ast::Expr,
         block: ast::Block,
     ) -> Result<hir::StmtKind, ResolveError> {
-        self.scopes_chain.push(Scope::default());
+        self.push_scope();
         let block = self.resolve_block(block)?;
-        let _ = self.scopes_chain.pop();
+        self.pop_scope();
 
         Ok(hir::StmtKind::While {
             condition: self.resolve_expr(condition)?,
@@ -376,11 +403,13 @@ impl<'a> Resolver<'a> {
         step: Box<ast::Stmt>,
         block: ast::Block,
     ) -> Result<hir::StmtKind, ResolveError> {
-        self.scopes_chain.push(Scope::default());
+        self.push_scope();
+
         let init = self.resolve_stmt(*init)?;
         let step = self.resolve_stmt(*step)?;
         let block = self.resolve_block(block)?;
-        let _ = self.scopes_chain.pop();
+
+        self.pop_scope();
 
         let stmt = Ok(hir::StmtKind::For {
             init: Box::new(init),
@@ -489,8 +518,7 @@ impl<'a> Resolver<'a> {
             members: members
                 .into_iter()
                 .map(|m| {
-                    let sym = self.symbol_table.fresh(m.span.file, SymbolKind::Const);
-                    self.insert(m.span, &m.name, sym)?;
+                    let sym = self.insert(m.span, &m.name, SymbolKind::Const)?;
                     Ok(hir::EnumMember {
                         span: m.span,
                         sym,
@@ -510,27 +538,22 @@ impl<'a> Resolver<'a> {
         result: Option<ast::TypeHint>,
         block: ast::Block,
     ) -> Result<hir::ConstValue, ResolveError> {
-        self.scopes_chain.push(Scope::default());
-        let expr = Ok(hir::ConstValue::Proc {
-            params: params
-                .into_iter()
-                .map(|p| {
-                    Ok(hir::ProcParam {
-                        span: p.span,
-                        name: p.name,
-                        hint: self.resolve_type_hint(p.hint)?,
-                    })
-                })
-                .collect::<Result<Vec<_>, ResolveError>>()?,
-            result: match result {
-                Some(result) => Some(self.resolve_type_hint(result)?),
-                None => None,
-            },
-            block: self.resolve_block(block)?,
-        });
-        let _ = self.scopes_chain.pop();
+        self.push_scope();
 
-        expr
+        let params = self.resolve_proc_params(params)?;
+        let result = match result {
+            Some(result) => Some(self.resolve_type_hint(result)?),
+            None => None,
+        };
+        let block = self.resolve_block(block)?;
+
+        self.pop_scope();
+
+        Ok(hir::ConstValue::Proc {
+            params,
+            result,
+            block,
+        })
     }
 
     fn resolve_extern_proc_const_value(
@@ -539,22 +562,16 @@ impl<'a> Resolver<'a> {
         params: Vec<ast::ProcParam>,
         result: Option<ast::TypeHint>,
     ) -> Result<hir::ConstValue, ResolveError> {
+        let params = self.resolve_proc_params(params)?;
+        let result = match result {
+            Some(result) => Some(self.resolve_type_hint(result)?),
+            None => None,
+        };
+
         Ok(hir::ConstValue::ExternProc {
             name,
-            params: params
-                .into_iter()
-                .map(|p| {
-                    Ok(hir::ProcParam {
-                        span: p.span,
-                        name: p.name,
-                        hint: self.resolve_type_hint(p.hint)?,
-                    })
-                })
-                .collect::<Result<Vec<_>, ResolveError>>()?,
-            result: match result {
-                Some(result) => Some(self.resolve_type_hint(result)?),
-                None => None,
-            },
+            params,
+            result,
         })
     }
 
@@ -585,8 +602,7 @@ impl<'a> Resolver<'a> {
             ast::ConstValue::Value(expr) => todo!(),
         };
 
-        let sym = self.symbol_table.fresh(span.file, SymbolKind::Const);
-        self.insert(span, &const_decl.name, sym);
+        let sym = self.insert(span, &const_decl.name, SymbolKind::Const)?;
 
         Ok(hir::ConstDecl { sym, hint, value })
     }
@@ -609,8 +625,7 @@ impl<'a> Resolver<'a> {
             None => None,
         };
 
-        let sym = self.symbol_table.fresh(span.file, SymbolKind::Const);
-        self.insert(span, &var_decl.name, sym);
+        let sym = self.insert(span, &var_decl.name, SymbolKind::Var)?;
 
         Ok(hir::VarDecl { sym, hint, value })
     }
@@ -631,13 +646,6 @@ impl<'a> Resolver<'a> {
     }
 
     fn resolve_decl(&mut self, decl: ast::Decl) -> Result<hir::Decl, ResolveError> {
-        let (name, kind) = match &decl.kind {
-            ast::DeclKind::Const(a) => (a.name.clone(), SymbolKind::Const),
-            ast::DeclKind::Var(a) => (a.name.clone(), SymbolKind::Var),
-        };
-        let sym = self.symbol_table.fresh(decl.span.file, kind);
-        self.insert(decl.span, &name, sym)?;
-
         Ok(hir::Decl {
             span: decl.span,
             kind: self.resolve_decl_kind(decl.span, decl.kind)?,
@@ -645,16 +653,20 @@ impl<'a> Resolver<'a> {
         })
     }
 
-    pub fn resolve(mut self, files: Vec<ast::File>) -> Result<Program, ResolveError> {
+    pub fn resolve(
+        mut self,
+        files: Vec<ast::File>,
+    ) -> Result<(Program, SymbolTable), ResolveError> {
         let mut program = Program::default();
 
-        self.scopes_chain.push(Scope::default());
+        self.push_scope();
         for file in files {
             for decl in file.declarations {
                 program.declarations.push(self.resolve_decl(decl)?);
             }
         }
+        self.pop_scope();
 
-        Ok(program)
+        Ok((program, self.symbol_table))
     }
 }
