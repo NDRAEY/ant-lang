@@ -2,7 +2,6 @@ use miette::{Diagnostic, NamedSource, SourceSpan};
 use std::sync::Arc;
 use thiserror::Error;
 
-/// Defines a lexical analysis error
 #[derive(Error, Diagnostic, Debug)]
 pub enum LexError {
     #[error("unexpected character `{ch}` ({code}).")]

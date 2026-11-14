@@ -1,4 +1,7 @@
-use crate::lex::{span::Span, token::Token};
+use crate::{
+    ctxt::source_map::FileId,
+    lex::{span::Span, token::Token},
+};
 use thin_vec::ThinVec;
 
 #[derive(Clone, Debug)]
@@ -314,8 +317,9 @@ pub struct Directive {
     pub args: Vec<Token>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct File {
+    pub id: FileId,
     pub declarations: Vec<Decl>,
     pub directives: Vec<Directive>,
 }

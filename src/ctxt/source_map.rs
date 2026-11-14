@@ -23,7 +23,7 @@ impl SourceMap {
         FileId(self.map.len() as u32 - 1)
     }
 
-    pub fn get(&mut self, id: FileId) -> &Arc<NamedSource<String>> {
+    pub fn get(&self, id: FileId) -> &Arc<NamedSource<String>> {
         &self.map[id.0 as usize]
     }
 }

@@ -55,11 +55,11 @@ impl CompileCtxt {
     fn parse(&mut self, files: Vec<FileId>) -> Result<NoHashMap<FileId, ast::File>, CompileError> {
         let mut result = NoHashMap::with_hasher(BuildNoHashHasher::new());
 
-        for file in files {
-            let source = self.source_map.get(file);
-            let lexer = Lexer::new(source.clone(), source.inner());
-            let mut parser = Parser::new(source.clone(), lexer)?;
-            result.insert(file, parser.file()?);
+        for file_id in files {
+            let source = self.source_map.get(file_id);
+            let lexer = Lexer::new(&self, file_id, source.inner());
+            let mut parser = Parser::new(&self, file_id, lexer)?;
+            result.insert(file_id, parser.file(file_id)?);
         }
 
         Ok(result)

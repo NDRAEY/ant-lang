@@ -1,7 +1,10 @@
 pub mod ast;
 pub mod errors;
 
+use std::sync::Arc;
+
 use crate::{
+    ctxt::{CompileCtxt, source_map::FileId},
     lex::{
         Lexer,
         span::Span,
@@ -18,16 +21,17 @@ use crate::{
     },
 };
 use miette::NamedSource;
-use std::sync::Arc;
 use thin_vec::ThinVec;
 
 pub type ParseResult<T> = Result<T, ParseError>;
 
 /// Defines a parser, an entity that uses tokens iterator (lexer)
 ///  to build an AST (abstract syntax tree)
-pub struct Parser<'s> {
-    pub(crate) source: Arc<NamedSource<String>>,
-    pub(crate) lexer: Lexer<'s>,
+pub struct Parser<'a, 'b> {
+    pub(crate) ctxt: &'a CompileCtxt,
+
+    pub(crate) file: FileId,
+    pub(crate) lexer: Lexer<'a, 'b>,
 
     /// Previously consumed token's span
     pub(crate) previous_span: Option<Span>,
@@ -39,18 +43,23 @@ pub struct Parser<'s> {
     pub(crate) next: Option<Token>,
 }
 
-impl<'s> Parser<'s> {
-    pub fn new(source: Arc<NamedSource<String>>, mut lexer: Lexer<'s>) -> ParseResult<Self> {
+impl<'a, 'b> Parser<'a, 'b> {
+    pub fn new(ctxt: &'a CompileCtxt, file: FileId, mut lexer: Lexer<'a, 'b>) -> ParseResult<Self> {
         let current = lexer.next().transpose()?;
         let next = lexer.next().transpose()?;
 
         Ok(Self {
-            source,
+            ctxt,
+            file,
             lexer,
             previous_span: None,
             current,
             next,
         })
+    }
+
+    fn named_source(&self) -> Arc<NamedSource<String>> {
+        self.ctxt.source_map.get(self.file).clone()
     }
 
     fn array_expr(&mut self) -> ParseResult<Expr> {
@@ -180,7 +189,7 @@ impl<'s> Parser<'s> {
                     TokenKind::DotParen,
                     TokenKind::Bar,
                 ],
-                src: self.source.clone(),
+                src: self.named_source(),
                 span: tok.span.clone().into(),
             }),
         }
@@ -759,7 +768,7 @@ impl<'s> Parser<'s> {
                     TokenKind::BarEq,
                     TokenKind::CaretEq,
                 ],
-                src: self.source.clone(),
+                src: self.named_source(),
                 span: op.span.into(),
             }),
         }
@@ -918,7 +927,7 @@ impl<'s> Parser<'s> {
                         TokenKind::Lparen,
                         TokenKind::Lbracket,
                     ],
-                    src: self.source.clone(),
+                    src: self.named_source(),
                     span: tok.span.clone().into(),
                 });
             }
@@ -1089,7 +1098,7 @@ impl<'s> Parser<'s> {
                 return Err(ParseError::ExpectedOneOf {
                     got: other,
                     expected: vec![TokenKind::DoubleColon, TokenKind::Walrus, TokenKind::Colon],
-                    src: self.source.clone(),
+                    src: self.named_source(),
                     span: tok.span.into(),
                 });
             }
@@ -1139,8 +1148,12 @@ impl<'s> Parser<'s> {
         })
     }
 
-    pub fn file(&mut self) -> ParseResult<File> {
-        let mut file = File::default();
+    pub fn file(&mut self, id: FileId) -> ParseResult<File> {
+        let mut file = File {
+            id: id,
+            declarations: vec![],
+            directives: vec![],
+        };
 
         if self.current.is_some() {
             loop {
@@ -1163,7 +1176,7 @@ impl<'s> Parser<'s> {
                             return Err(ParseError::ExpectedOneOf {
                                 got: other,
                                 expected: vec![TokenKind::Hash, TokenKind::Id],
-                                src: self.source.clone(),
+                                src: self.named_source(),
                                 span: tok.span.into(),
                             });
                         }
@@ -1295,7 +1308,7 @@ impl<'s> Parser<'s> {
         match &self.current {
             Some(tk) => Ok(tk),
             None => Err(ParseError::UnexpectedEof {
-                src: self.source.clone(),
+                src: self.named_source(),
             }),
         }
     }
@@ -1307,7 +1320,7 @@ impl<'s> Parser<'s> {
         match &self.previous_span {
             Some(span) => Ok(span),
             None => Err(ParseError::UnexpectedEof {
-                src: self.source.clone(),
+                src: self.named_source(),
             }),
         }
     }
@@ -1324,13 +1337,13 @@ impl<'s> Parser<'s> {
                     Err(ParseError::ExpectedOne {
                         got: it.kind.clone(),
                         expected: tk,
-                        src: self.source.clone(),
+                        src: self.named_source(),
                         span: it.span.clone().into(),
                     })
                 }
             }
             None => Err(ParseError::UnexpectedEof {
-                src: self.source.clone(),
+                src: self.named_source(),
             }),
         }
     }

@@ -2,10 +2,13 @@ pub mod errors;
 pub mod span;
 pub mod token;
 
-use crate::lex::{
-    errors::LexError,
-    span::Span,
-    token::{Token, TokenKind},
+use crate::{
+    ctxt::{CompileCtxt, source_map::FileId},
+    lex::{
+        errors::LexError,
+        span::Span,
+        token::{Token, TokenKind},
+    },
 };
 use miette::NamedSource;
 use std::{str::Chars, sync::Arc};
@@ -14,25 +17,31 @@ pub type LexResult<T> = Result<T, LexError>;
 
 /// Defines a lexer, an entity that eats
 /// chars buffer and spits out tokens
-pub struct Lexer<'s> {
-    source: Arc<NamedSource<String>>,
-    chars: Chars<'s>,
+pub struct Lexer<'a, 'b> {
+    ctxt: &'a CompileCtxt,
+    file: FileId,
+    chars: Chars<'b>,
     bytes: usize,
     current: Option<char>,
     next: Option<char>,
 }
 
-impl<'s> Lexer<'s> {
-    pub fn new(file: Arc<NamedSource<String>>, source: &'s str) -> Self {
+impl<'a, 'b> Lexer<'a, 'b> {
+    pub fn new(ctxt: &'a CompileCtxt, file: FileId, source: &'b str) -> Self {
         let mut chars = source.chars();
         let (current, next) = (chars.next(), chars.next());
         Self {
-            source: file,
+            ctxt,
+            file,
             chars,
             current,
             next,
             bytes: 0,
         }
+    }
+
+    fn named_source(&self) -> Arc<NamedSource<String>> {
+        self.ctxt.source_map.get(self.file).clone()
     }
 
     /// Takes step in a chars iterator, increments index
@@ -50,7 +59,10 @@ impl<'s> Lexer<'s> {
         let after = self.bytes;
 
         Ok(Token::new(
-            Span((before..after).into()),
+            Span {
+                file: self.file,
+                span: (before..after).into(),
+            },
             tk,
             lexeme.to_string(),
         ))
@@ -63,7 +75,10 @@ impl<'s> Lexer<'s> {
         let after = self.bytes;
 
         Ok(Token::new(
-            Span((before..after).into()),
+            Span {
+                file: self.file,
+                span: (before..after).into(),
+            },
             tk,
             lexeme.to_string(),
         ))
@@ -76,7 +91,7 @@ impl<'s> Lexer<'s> {
 
         if self.current != Some('{') {
             return Err(LexError::InvalidEscapeSequence {
-                src: self.source.clone(),
+                src: self.named_source(),
                 span: (start_location..self.bytes).into(),
                 cause: "expected unicode codepoint start `{`.".into(),
             });
@@ -89,7 +104,7 @@ impl<'s> Lexer<'s> {
                 Some(ch) => {
                     if !ch.is_ascii_hexdigit() {
                         return Err(LexError::InvalidEscapeSequence {
-                            src: self.source.clone(),
+                            src: self.named_source(),
                             span: (start_location..self.bytes).into(),
                             cause: "expected hex digit.".into(),
                         });
@@ -99,7 +114,7 @@ impl<'s> Lexer<'s> {
                 }
                 None => {
                     return Err(LexError::InvalidEscapeSequence {
-                        src: self.source.clone(),
+                        src: self.named_source(),
                         span: (start_location..self.bytes).into(),
                         cause: "unexpected eof.".into(),
                     });
@@ -109,7 +124,7 @@ impl<'s> Lexer<'s> {
 
         if self.current != Some('}') {
             return Err(LexError::InvalidEscapeSequence {
-                src: self.source.clone(),
+                src: self.named_source(),
                 span: (start_location..self.bytes).into(),
                 cause: "expected unicode codepoint end `}`.".into(),
             });
@@ -119,7 +134,7 @@ impl<'s> Lexer<'s> {
         match char::from_u32(u32::from_str_radix(&buffer, 16).expect("Invalid hex")) {
             Some(c) => Ok(c),
             None => Err(LexError::InvalidEscapeSequence {
-                src: self.source.clone(),
+                src: self.named_source(),
                 span: (start_location..self.bytes).into(),
                 cause: "failed to convert `unciode char` into `u32`.".into(),
             }),
@@ -131,7 +146,7 @@ impl<'s> Lexer<'s> {
 
         if self.current != Some('{') {
             return Err(LexError::InvalidEscapeSequence {
-                src: self.source.clone(),
+                src: self.named_source(),
                 span: (start_location..self.bytes).into(),
                 cause: "expected byte codepoint start `{`.".into(),
             });
@@ -144,7 +159,7 @@ impl<'s> Lexer<'s> {
                 Some(ch) => {
                     if !ch.is_ascii_hexdigit() {
                         return Err(LexError::InvalidEscapeSequence {
-                            src: self.source.clone(),
+                            src: self.named_source(),
                             span: (start_location..self.bytes).into(),
                             cause: "expected hex digit.".into(),
                         });
@@ -154,7 +169,7 @@ impl<'s> Lexer<'s> {
                 }
                 None => {
                     return Err(LexError::InvalidEscapeSequence {
-                        src: self.source.clone(),
+                        src: self.named_source(),
                         span: (start_location..self.bytes).into(),
                         cause: "unexpected eof.".into(),
                     });
@@ -164,7 +179,7 @@ impl<'s> Lexer<'s> {
 
         if self.current != Some('}') {
             return Err(LexError::InvalidEscapeSequence {
-                src: self.source.clone(),
+                src: self.named_source(),
                 span: (start_location..self.bytes).into(),
                 cause: "expected byte codepoint end `}`.".into(),
             });
@@ -174,7 +189,7 @@ impl<'s> Lexer<'s> {
         match char::from_u32(u32::from_str_radix(&buffer, 16).expect("Invalid hex")) {
             Some(c) => Ok(c),
             None => Err(LexError::InvalidEscapeSequence {
-                src: self.source.clone(),
+                src: self.named_source(),
                 span: (start_location..self.bytes).into(),
                 cause: "failed to convert `unciode char` into `u32`.".into(),
             }),
@@ -201,7 +216,7 @@ impl<'s> Lexer<'s> {
             Some('U') => self.scan_unicode_codepoint(false),
             Some('x') => self.scan_byte_codepoint(),
             _ => Err(LexError::UnknownEscapeSequence {
-                src: self.source.clone(),
+                src: self.named_source(),
                 span: (self.bytes - 1..self.bytes).into(),
             }),
         }
@@ -222,7 +237,7 @@ impl<'s> Lexer<'s> {
                 }
                 None => {
                     return Err(LexError::UnclosedStringQuotes {
-                        src: self.source.clone(),
+                        src: self.named_source(),
                         span: (start..self.bytes).into(),
                     });
                 }
@@ -233,7 +248,10 @@ impl<'s> Lexer<'s> {
         self.advance();
         let end = self.bytes;
         Ok(Token::new(
-            Span((start..end).into()),
+            Span {
+                file: self.file,
+                span: (start..end).into(),
+            },
             TokenKind::String,
             buffer,
         ))
@@ -255,7 +273,7 @@ impl<'s> Lexer<'s> {
                 }
                 None => {
                     return Err(LexError::UnclosedCharQuotes {
-                        src: self.source.clone(),
+                        src: self.named_source(),
                         span: (start..self.bytes).into(),
                     });
                 }
@@ -266,7 +284,10 @@ impl<'s> Lexer<'s> {
         self.advance();
         let end = self.bytes;
         Ok(Token::new(
-            Span((start..end).into()),
+            Span {
+                file: self.file,
+                span: (start..end).into(),
+            },
             TokenKind::Char,
             buffer,
         ))
@@ -314,7 +335,14 @@ impl<'s> Lexer<'s> {
             self.eat_digits(&mut buffer);
         }
 
-        Token::new(Span((start..self.bytes).into()), TokenKind::Number, buffer)
+        Token::new(
+            Span {
+                file: self.file,
+                span: (start..self.bytes).into(),
+            },
+            TokenKind::Number,
+            buffer,
+        )
     }
 
     fn token_kind_for_id(value: &str) -> TokenKind {
@@ -349,7 +377,10 @@ impl<'s> Lexer<'s> {
         let end = self.bytes;
 
         Token::new(
-            Span((start..end).into()),
+            Span {
+                file: self.file,
+                span: (start..end).into(),
+            },
             Self::token_kind_for_id(&buffer),
             buffer,
         )
@@ -374,7 +405,7 @@ impl<'s> Lexer<'s> {
         while !(self.current == Some('*') && self.next == Some('/')) {
             if self.is_eof() {
                 return Err(LexError::UnterminatedComment {
-                    src: self.source.clone(),
+                    src: self.named_source(),
                     span: (start..self.bytes).into(),
                 });
             } else {
@@ -446,7 +477,7 @@ impl<'s> Lexer<'s> {
 }
 
 /// Iterator implementation
-impl<'s> Iterator for Lexer<'s> {
+impl<'a, 'b> Iterator for Lexer<'a, 'b> {
     type Item = LexResult<Token>;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -510,7 +541,7 @@ impl<'s> Iterator for Lexer<'s> {
                     Some(Err(LexError::UnexpectedChar {
                         ch: ch,
                         code: ch.into(),
-                        src: self.source.clone(),
+                        src: self.named_source(),
                         span: (self.bytes..self.bytes).into(),
                     }))
                 }

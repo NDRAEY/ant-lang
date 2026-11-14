@@ -3,7 +3,6 @@ use miette::{Diagnostic, NamedSource, SourceSpan};
 use std::sync::Arc;
 use thiserror::Error;
 
-/// Defines parsing error
 #[derive(Error, Diagnostic, Debug)]
 pub enum ParseError {
     #[error(transparent)]
