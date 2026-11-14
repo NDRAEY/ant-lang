@@ -315,7 +315,7 @@ pub struct Directive {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct Program {
+pub struct File {
     pub declarations: Vec<Decl>,
     pub directives: Vec<Directive>,
 }

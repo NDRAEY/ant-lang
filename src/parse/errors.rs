@@ -1,4 +1,3 @@
-/// Imports
 use crate::lex::{errors::LexError, token::TokenKind};
 use miette::{Diagnostic, NamedSource, SourceSpan};
 use std::sync::Arc;

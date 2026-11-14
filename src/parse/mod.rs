@@ -10,7 +10,7 @@ use crate::{
     parse::{
         ast::{
             AssignOp, BinOp, Block, ConstDecl, ConstValue, Decl, DeclInit, DeclKind, DeferKind,
-            Directive, EnumMember, Expr, ExprKind, FieldAccess, Lit, ProcParam, Program, Stmt,
+            Directive, EnumMember, Expr, ExprKind, FieldAccess, File, Lit, ProcParam, Stmt,
             StmtKind, StructField, StructFieldInit, StructInitFields, TypeHint, TypeHintKind, UnOp,
             VarDecl,
         },
@@ -1139,15 +1139,15 @@ impl<'s> Parser<'s> {
         })
     }
 
-    pub fn program(&mut self) -> ParseResult<Program> {
-        let mut program = Program::default();
+    pub fn file(&mut self) -> ParseResult<File> {
+        let mut file = File::default();
 
         if self.current.is_some() {
             loop {
                 match &self.current {
                     Some(tok) => match tok.kind {
                         TokenKind::Hash => {
-                            program.directives.push(self.directive()?);
+                            file.directives.push(self.directive()?);
                             self.expect(TokenKind::Semi)?;
                         }
                         TokenKind::Id => {
@@ -1157,7 +1157,7 @@ impl<'s> Parser<'s> {
                                 self.expect(TokenKind::Semi)?;
                             }
 
-                            program.declarations.push(decl)
+                            file.declarations.push(decl)
                         }
                         other => {
                             return Err(ParseError::ExpectedOneOf {
@@ -1173,7 +1173,7 @@ impl<'s> Parser<'s> {
             }
         }
 
-        Ok(program)
+        Ok(file)
     }
 
     fn sep_by<T>(
