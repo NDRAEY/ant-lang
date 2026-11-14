@@ -2,23 +2,18 @@ pub mod errors;
 pub mod hir;
 pub mod symbol;
 
-use miette::NamedSource;
-use thin_vec::ThinVec;
-
 use crate::{
-    ctxt::{
-        CompileCtxt,
-        source_map::{FileId, SourceMap},
-    },
+    ctxt::{CompileCtxt, source_map::FileId},
     lex::span::Span,
-    parse::ast,
+    parse::ast::{self, AssignOp, BinOp, UnOp},
     resolve::{
         errors::ResolveError,
-        hir::{ExprKind, Program, TypeHint},
         symbol::{SymbolId, SymbolKind, SymbolTable},
     },
 };
+use miette::NamedSource;
 use std::{collections::HashMap, sync::Arc};
+use thin_vec::ThinVec;
 
 pub struct Scope {
     pub symbols: HashMap<String, SymbolId>,
@@ -133,7 +128,7 @@ impl<'a> Resolver<'a> {
                     params: params
                         .into_iter()
                         .map(|p| self.resolve_type_hint(p))
-                        .collect::<Result<Vec<TypeHint>, ResolveError>>()?,
+                        .collect::<Result<Vec<hir::TypeHint>, ResolveError>>()?,
                     result: match result {
                         Some(result) => Some(Box::new(self.resolve_type_hint(*result)?)),
                         None => None,
@@ -142,7 +137,7 @@ impl<'a> Resolver<'a> {
                 ast::TypeHintKind::Tuple(tys) => hir::TypeHintKind::Tuple(
                     tys.into_iter()
                         .map(|p| self.resolve_type_hint(p))
-                        .collect::<Result<Vec<TypeHint>, ResolveError>>()?,
+                        .collect::<Result<Vec<hir::TypeHint>, ResolveError>>()?,
                 ),
                 ast::TypeHintKind::Slice(ty) => {
                     hir::TypeHintKind::Slice(Box::new(self.resolve_type_hint(*ty)?))
@@ -191,6 +186,101 @@ impl<'a> Resolver<'a> {
         })
     }
 
+    fn resolve_bin_expr(
+        &mut self,
+        lhs: Box<ast::Expr>,
+        rhs: Box<ast::Expr>,
+        op: BinOp,
+    ) -> Result<hir::ExprKind, ResolveError> {
+        Ok(hir::ExprKind::Bin {
+            lhs: Box::new(self.resolve_expr(*lhs)?),
+            rhs: Box::new(self.resolve_expr(*rhs)?),
+            op,
+        })
+    }
+
+    fn resolve_un_expr(
+        &mut self,
+        value: Box<ast::Expr>,
+        op: UnOp,
+    ) -> Result<hir::ExprKind, ResolveError> {
+        Ok(hir::ExprKind::Un {
+            value: Box::new(self.resolve_expr(*value)?),
+            op,
+        })
+    }
+
+    fn resolve_cast_expr(
+        &mut self,
+        value: Box<ast::Expr>,
+        ty: ast::TypeHint,
+    ) -> Result<hir::ExprKind, ResolveError> {
+        Ok(hir::ExprKind::Cast {
+            value: Box::new(self.resolve_expr(*value)?),
+            ty: self.resolve_type_hint(ty)?,
+        })
+    }
+
+    fn resolve_id_expr(&mut self, span: Span, name: String) -> Result<hir::ExprKind, ResolveError> {
+        Ok(hir::ExprKind::Id(self.lookup(span, &name)?))
+    }
+
+    fn resolve_field_expr(
+        &mut self,
+        value: Box<ast::Expr>,
+        kind: ast::FieldAccess,
+    ) -> Result<hir::ExprKind, ResolveError> {
+        Ok(hir::ExprKind::Field {
+            value: Box::new(self.resolve_expr(*value)?),
+            kind,
+        })
+    }
+
+    fn resolve_index_expr(
+        &mut self,
+        value: Box<ast::Expr>,
+        index: Box<ast::Expr>,
+    ) -> Result<hir::ExprKind, ResolveError> {
+        Ok(hir::ExprKind::Index {
+            value: Box::new(self.resolve_expr(*value)?),
+            index: Box::new(self.resolve_expr(*index)?),
+        })
+    }
+
+    fn resolve_call_expr(
+        &mut self,
+        value: Box<ast::Expr>,
+        args: ThinVec<ast::Expr>,
+    ) -> Result<hir::ExprKind, ResolveError> {
+        Ok(hir::ExprKind::Call {
+            value: Box::new(self.resolve_expr(*value)?),
+            args: args
+                .into_iter()
+                .map(|a| self.resolve_expr(a))
+                .collect::<Result<ThinVec<hir::Expr>, ResolveError>>()?,
+        })
+    }
+
+    fn resolve_size_of_expr(&mut self, ty: ast::TypeHint) -> Result<hir::ExprKind, ResolveError> {
+        Ok(hir::ExprKind::SizeOf(self.resolve_type_hint(ty)?))
+    }
+
+    fn resolve_proc_expr(
+        &mut self,
+        params: Vec<ast::ProcParam>,
+        result: Option<ast::TypeHint>,
+        block: ast::Block,
+    ) -> Result<hir::ExprKind, ResolveError> {
+        Ok(hir::ExprKind::Proc {
+            params,
+            result: match result {
+                Some(result) => Some(self.resolve_type_hint(result)?),
+                None => None,
+            },
+            block: self.resolve_block(block)?,
+        })
+    }
+
     fn resolve_expr(&mut self, expr: ast::Expr) -> Result<hir::Expr, ResolveError> {
         Ok(hir::Expr {
             span: expr.span,
@@ -199,20 +289,140 @@ impl<'a> Resolver<'a> {
                 ast::ExprKind::Tuple(vec) => self.resolve_tuple_expr(vec)?,
                 ast::ExprKind::Array(vec) => self.resolve_array_expr(vec)?,
                 ast::ExprKind::Struct { ty, fields } => self.resolve_struct_expr(ty, fields)?,
-                ast::ExprKind::Bin { lhs, rhs, op } => todo!(),
-                ast::ExprKind::Un { value, op } => todo!(),
-                ast::ExprKind::Cast { value, ty } => todo!(),
-                ast::ExprKind::Id(_) => todo!(),
-                ast::ExprKind::Field { value, kind } => todo!(),
-                ast::ExprKind::Index { value, index } => todo!(),
-                ast::ExprKind::Call { value, args } => todo!(),
-                ast::ExprKind::SizeOf(type_hint) => todo!(),
+                ast::ExprKind::Bin { lhs, rhs, op } => self.resolve_bin_expr(lhs, rhs, op)?,
+                ast::ExprKind::Un { value, op } => self.resolve_un_expr(value, op)?,
+                ast::ExprKind::Cast { value, ty } => self.resolve_cast_expr(value, ty)?,
+                ast::ExprKind::Id(id) => self.resolve_id_expr(expr.span, id)?,
+                ast::ExprKind::Field { value, kind } => self.resolve_field_expr(value, kind)?,
+                ast::ExprKind::Index { value, index } => self.resolve_index_expr(value, index)?,
+                ast::ExprKind::Call { value, args } => self.resolve_call_expr(value, args)?,
+                ast::ExprKind::SizeOf(ty) => self.resolve_size_of_expr(ty)?,
                 ast::ExprKind::Proc {
                     params,
                     result,
                     block,
-                } => todo!(),
+                } => self.resolve_proc_expr(params, result, block)?,
             },
+        })
+    }
+
+    fn resolve_assign_stmt(
+        &mut self,
+        target: ast::Expr,
+        op: AssignOp,
+        value: ast::Expr,
+    ) -> Result<hir::StmtKind, ResolveError> {
+        Ok(hir::StmtKind::Assign {
+            target: self.resolve_expr(target)?,
+            op,
+            value: self.resolve_expr(value)?,
+        })
+    }
+
+    fn resolve_if_stmt(
+        &mut self,
+        condition: ast::Expr,
+        then: ast::Block,
+        else_: Option<Box<ast::Stmt>>,
+    ) -> Result<hir::StmtKind, ResolveError> {
+        Ok(hir::StmtKind::If {
+            condition: self.resolve_expr(condition)?,
+            then: self.resolve_block(then)?,
+            else_: match else_ {
+                Some(stmt) => Some(Box::new(self.resolve_stmt(*stmt)?)),
+                None => None,
+            },
+        })
+    }
+
+    fn resolve_while_stmt(
+        &mut self,
+        condition: ast::Expr,
+        block: ast::Block,
+    ) -> Result<hir::StmtKind, ResolveError> {
+        Ok(hir::StmtKind::While {
+            condition: self.resolve_expr(condition)?,
+            block: self.resolve_block(block)?,
+        })
+    }
+
+    fn resolve_for_stmt(
+        &mut self,
+        init: Box<ast::Stmt>,
+        condition: ast::Expr,
+        step: Box<ast::Stmt>,
+        block: ast::Block,
+    ) -> Result<hir::StmtKind, ResolveError> {
+        Ok(hir::StmtKind::For {
+            init: Box::new(self.resolve_stmt(*init)?),
+            condition: self.resolve_expr(condition)?,
+            step: Box::new(self.resolve_stmt(*step)?),
+            block: self.resolve_block(block)?,
+        })
+    }
+
+    fn resolve_return_stmt(
+        &mut self,
+        expr: Option<ast::Expr>,
+    ) -> Result<hir::StmtKind, ResolveError> {
+        Ok(hir::StmtKind::Return(match expr {
+            Some(expr) => Some(self.resolve_expr(expr)?),
+            None => None,
+        }))
+    }
+
+    fn resolve_defer_stmt(
+        &mut self,
+        defer_kind: ast::DeferKind,
+    ) -> Result<hir::StmtKind, ResolveError> {
+        Ok(hir::StmtKind::Defer(match defer_kind {
+            ast::DeferKind::Single(stmt) => {
+                hir::DeferKind::Single(Box::new(self.resolve_stmt(*stmt)?))
+            }
+            ast::DeferKind::Block(block) => hir::DeferKind::Block(self.resolve_block(block)?),
+        }))
+    }
+
+    fn resolve_stmt(&mut self, stmt: ast::Stmt) -> Result<hir::Stmt, ResolveError> {
+        Ok(hir::Stmt {
+            span: stmt.span,
+            kind: match stmt.kind {
+                ast::StmtKind::Decl(decl) => hir::StmtKind::Decl(self.resolve_decl(decl)?),
+                ast::StmtKind::Assign { target, op, value } => {
+                    self.resolve_assign_stmt(target, op, value)?
+                }
+                ast::StmtKind::If {
+                    condition,
+                    then,
+                    else_,
+                } => self.resolve_if_stmt(condition, then, else_)?,
+                ast::StmtKind::While { condition, block } => {
+                    self.resolve_while_stmt(condition, block)?
+                }
+                ast::StmtKind::For {
+                    init,
+                    condition,
+                    step,
+                    block,
+                } => self.resolve_for_stmt(init, condition, step, block)?,
+                ast::StmtKind::Block(block) => hir::StmtKind::Block(self.resolve_block(block)?),
+                ast::StmtKind::Return(expr) => self.resolve_return_stmt(expr)?,
+                ast::StmtKind::Defer(defer_kind) => self.resolve_defer_stmt(defer_kind)?,
+                ast::StmtKind::Break => hir::StmtKind::Break,
+                ast::StmtKind::Continue => hir::StmtKind::Continue,
+                ast::StmtKind::Expr(expr) => hir::StmtKind::Expr(self.resolve_expr(expr)?),
+            },
+        })
+    }
+
+    fn resolve_block(&mut self, block: ast::Block) -> Result<hir::Block, ResolveError> {
+        Ok(hir::Block {
+            span: block.span,
+            stmts: block
+                .stmts
+                .into_iter()
+                .map(|s| self.resolve_stmt(s))
+                .collect::<Result<Vec<hir::Stmt>, ResolveError>>()?,
         })
     }
 

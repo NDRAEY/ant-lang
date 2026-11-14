@@ -1,6 +1,6 @@
 use crate::{
     lex::{span::Span, token::Token},
-    parse::ast::{AssignOp, BinOp, DeclInit, FieldAccess, Lit, UnOp},
+    parse::ast::{AssignOp, BinOp, DeclInit, FieldAccess, Lit, ProcParam, UnOp},
     resolve::symbol::SymbolId,
 };
 use thin_vec::ThinVec;
@@ -170,13 +170,6 @@ pub struct EnumMember {
     pub span: Span,
     pub sym: SymbolId,
     pub value: Option<Box<Expr>>,
-}
-
-#[derive(Clone, Debug)]
-pub struct ProcParam {
-    pub span: Span,
-    pub sym: SymbolId,
-    pub hint: TypeHint,
 }
 
 #[derive(Clone, Debug)]
