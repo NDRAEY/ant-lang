@@ -12,6 +12,7 @@ pub mod ctxt;
 pub mod lex;
 pub mod parse;
 pub mod resolve;
+pub mod tycheck;
 pub mod util;
 
 fn main() {
