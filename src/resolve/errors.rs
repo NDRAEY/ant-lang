@@ -31,4 +31,13 @@ pub enum ResolveError {
         #[label("redefinition here...")]
         span: SourceSpan,
     },
+    #[error("name `{name:?}` couldn't be captured")]
+    #[diagnostic(code(res::variable_capture))]
+    VariableCapture {
+        name: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("capture here...")]
+        span: SourceSpan,
+    },
 }

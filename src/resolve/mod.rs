@@ -16,13 +16,26 @@ use miette::NamedSource;
 use std::{collections::HashMap, sync::Arc};
 use thin_vec::ThinVec;
 
+const BUILTINS: [&'static str; 11] = [
+    "f32", "f64", "s8", "s16", "s32", "s64", "u8", "u16", "u32", "u64", "bool",
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ScopeKind {
+    File,
+    Proc,
+    Block,
+}
+
 pub struct Scope {
+    pub kind: ScopeKind,
     pub symbols: HashMap<String, SymbolId>,
 }
 
 impl Scope {
-    pub fn new() -> Self {
+    pub fn new(kind: ScopeKind) -> Self {
         return Self {
+            kind,
             symbols: HashMap::new(),
         };
     }
@@ -57,8 +70,8 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    fn push_scope(&mut self) {
-        self.scopes_chain.push(Scope::new());
+    fn push_scope(&mut self, kind: ScopeKind) {
+        self.scopes_chain.push(Scope::new(kind));
     }
 
     fn pop_scope(&mut self) {
@@ -70,9 +83,23 @@ impl<'a> Resolver<'a> {
     }
 
     fn lookup(&self, span: Span, name: &str) -> Result<SymbolId, ResolveError> {
+        let mut crossed_proc = false;
+
         for scope in self.scopes_chain.iter().rev() {
             if let Some(sym) = scope.resolve(name) {
-                return Ok(sym);
+                if crossed_proc && scope.kind != ScopeKind::File {
+                    return Err(ResolveError::VariableCapture {
+                        name: name.to_owned(),
+                        src: self.named_source(span.file),
+                        span: span.span,
+                    });
+                } else {
+                    return Ok(sym);
+                }
+            }
+
+            if scope.kind == ScopeKind::Proc {
+                crossed_proc = true;
             }
         }
 
@@ -305,7 +332,7 @@ impl<'a> Resolver<'a> {
         result: Option<ast::TypeHint>,
         block: ast::Block,
     ) -> Result<hir::ExprKind, ResolveError> {
-        self.push_scope();
+        self.push_scope(ScopeKind::Proc);
 
         let params = self.resolve_proc_params(params)?;
         let result = match result {
@@ -367,7 +394,7 @@ impl<'a> Resolver<'a> {
         then: ast::Block,
         else_: Option<Box<ast::Stmt>>,
     ) -> Result<hir::StmtKind, ResolveError> {
-        self.push_scope();
+        self.push_scope(ScopeKind::Block);
         let then = self.resolve_block(then)?;
         self.pop_scope();
 
@@ -386,7 +413,7 @@ impl<'a> Resolver<'a> {
         condition: ast::Expr,
         block: ast::Block,
     ) -> Result<hir::StmtKind, ResolveError> {
-        self.push_scope();
+        self.push_scope(ScopeKind::Block);
         let block = self.resolve_block(block)?;
         self.pop_scope();
 
@@ -403,7 +430,7 @@ impl<'a> Resolver<'a> {
         step: Box<ast::Stmt>,
         block: ast::Block,
     ) -> Result<hir::StmtKind, ResolveError> {
-        self.push_scope();
+        self.push_scope(ScopeKind::Block);
 
         let init = self.resolve_stmt(*init)?;
         let step = self.resolve_stmt(*step)?;
@@ -538,7 +565,7 @@ impl<'a> Resolver<'a> {
         result: Option<ast::TypeHint>,
         block: ast::Block,
     ) -> Result<hir::ConstValue, ResolveError> {
-        self.push_scope();
+        self.push_scope(ScopeKind::Proc);
 
         let params = self.resolve_proc_params(params)?;
         let result = match result {
@@ -580,6 +607,8 @@ impl<'a> Resolver<'a> {
         span: Span,
         const_decl: ast::ConstDecl,
     ) -> Result<hir::ConstDecl, ResolveError> {
+        let sym = self.insert(span, &const_decl.name, SymbolKind::Const)?;
+
         let hint = match const_decl.hint {
             Some(hint) => Some(self.resolve_type_hint(hint)?),
             None => None,
@@ -598,11 +627,9 @@ impl<'a> Resolver<'a> {
                 params,
                 result,
             } => self.resolve_extern_proc_const_value(name, params, result)?,
-            ast::ConstValue::Type(type_hint) => todo!(),
-            ast::ConstValue::Value(expr) => todo!(),
+            ast::ConstValue::Type(ty) => hir::ConstValue::Type(self.resolve_type_hint(ty)?),
+            ast::ConstValue::Value(expr) => hir::ConstValue::Value(self.resolve_expr(expr)?),
         };
-
-        let sym = self.insert(span, &const_decl.name, SymbolKind::Const)?;
 
         Ok(hir::ConstDecl { sym, hint, value })
     }
@@ -612,6 +639,8 @@ impl<'a> Resolver<'a> {
         span: Span,
         var_decl: ast::VarDecl,
     ) -> Result<hir::VarDecl, ResolveError> {
+        let sym = self.insert(span, &var_decl.name, SymbolKind::Var)?;
+
         let hint = match var_decl.hint {
             Some(hint) => Some(self.resolve_type_hint(hint)?),
             None => None,
@@ -624,8 +653,6 @@ impl<'a> Resolver<'a> {
             }
             None => None,
         };
-
-        let sym = self.insert(span, &var_decl.name, SymbolKind::Var)?;
 
         Ok(hir::VarDecl { sym, hint, value })
     }
@@ -653,13 +680,22 @@ impl<'a> Resolver<'a> {
         })
     }
 
+    fn resolve_builtins(&mut self) -> Result<(), ResolveError> {
+        for builtin in BUILTINS {
+            self.insert(Span::POISONED, builtin, SymbolKind::Const)?;
+        }
+
+        Ok(())
+    }
+
     pub fn resolve(
         mut self,
         files: Vec<ast::File>,
     ) -> Result<(Program, SymbolTable), ResolveError> {
         let mut program = Program::default();
 
-        self.push_scope();
+        self.push_scope(ScopeKind::File);
+        self.resolve_builtins()?;
         for file in files {
             for decl in file.declarations {
                 program.declarations.push(self.resolve_decl(decl)?);

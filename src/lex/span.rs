@@ -1,11 +1,15 @@
 use crate::ctxt::source_map::FileId;
 use miette::SourceSpan;
-use std::{fmt::Debug, ops::Add};
+use std::{fmt::Debug, mem, ops::Add};
 
 #[derive(PartialEq, Clone, Copy, Eq, Hash)]
 pub struct Span {
     pub span: SourceSpan,
     pub file: FileId,
+}
+
+impl Span {
+    pub const POISONED: Self = unsafe { mem::zeroed() };
 }
 
 impl Debug for Span {

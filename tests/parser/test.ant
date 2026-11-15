@@ -8,8 +8,8 @@ MAX_ENEMIES :: 64;
 GRAVITY     :: 9.81;
 TITLE       :: "ant demo";
 DEBUG       :: false;
-A           :: B + 1;
-B           :: 10;
+A           :: 10;
+B           :: A + 1;
 C           :: size_of(s32);
 _hidden_1   :: 17;
 
