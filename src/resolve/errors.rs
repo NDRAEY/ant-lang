@@ -1,11 +1,10 @@
-use crate::lex::{errors::LexError, token::TokenKind};
 use miette::{Diagnostic, NamedSource, SourceSpan};
 use std::sync::Arc;
 use thiserror::Error;
 
 #[derive(Error, Diagnostic, Debug)]
 pub enum ResolveError {
-    #[error("name `{name:?}` is not defined in scope")]
+    #[error("name `{name}` is not defined in scope")]
     #[diagnostic(code(res::undefined_name))]
     UndefinedName {
         name: String,
@@ -22,7 +21,7 @@ pub enum ResolveError {
         #[label("this couldn't be a struct name")]
         span: SourceSpan,
     },
-    #[error("constant `{name:?}` is already defined in scope")]
+    #[error("constant `{name}` is already defined in scope")]
     #[diagnostic(code(res::redefinition))]
     ConstRedefinition {
         name: String,

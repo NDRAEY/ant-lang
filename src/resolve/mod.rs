@@ -8,7 +8,7 @@ use crate::{
     parse::ast::{self, AssignOp, BinOp, UnOp},
     resolve::{
         errors::ResolveError,
-        hir::Program,
+        hir::{DeclKind, Program, StmtKind},
         symbol::{SymbolId, SymbolKind, SymbolTable},
     },
 };
@@ -42,8 +42,12 @@ impl Scope {
 
     /// Returns `false` if symbol is already defined and symbol kind is const
     pub fn insert(&mut self, table: &SymbolTable, name: &str, sym: SymbolId) -> bool {
-        if self.symbols.contains_key(name) && table.lookup(sym).kind == SymbolKind::Const {
-            return false;
+        if let Some(old) = self.symbols.get(name) {
+            if table.lookup(*old).kind == SymbolKind::Const
+                || table.lookup(sym).kind == SymbolKind::Const
+            {
+                return false;
+            }
         }
 
         self.symbols.insert(name.to_owned(), sym);
@@ -433,6 +437,7 @@ impl<'a> Resolver<'a> {
         self.push_scope(ScopeKind::Block);
 
         let init = self.resolve_stmt(*init)?;
+        let condition = self.resolve_expr(condition)?;
         let step = self.resolve_stmt(*step)?;
         let block = self.resolve_block(block)?;
 
@@ -440,11 +445,10 @@ impl<'a> Resolver<'a> {
 
         let stmt = Ok(hir::StmtKind::For {
             init: Box::new(init),
-            condition: self.resolve_expr(condition)?,
+            condition: condition,
             step: Box::new(step),
             block,
         });
-        self.scopes_chain.pop();
 
         stmt
     }
@@ -467,7 +471,13 @@ impl<'a> Resolver<'a> {
             ast::DeferKind::Single(stmt) => {
                 hir::DeferKind::Single(Box::new(self.resolve_stmt(*stmt)?))
             }
-            ast::DeferKind::Block(block) => hir::DeferKind::Block(self.resolve_block(block)?),
+            ast::DeferKind::Block(block) => {
+                self.push_scope(ScopeKind::Block);
+                let kind = hir::DeferKind::Block(self.resolve_block(block)?);
+                self.pop_scope();
+
+                kind
+            }
         }))
     }
 
@@ -493,7 +503,12 @@ impl<'a> Resolver<'a> {
                     step,
                     block,
                 } => self.resolve_for_stmt(init, condition, step, block)?,
-                ast::StmtKind::Block(block) => hir::StmtKind::Block(self.resolve_block(block)?),
+                ast::StmtKind::Block(block) => {
+                    self.push_scope(ScopeKind::Block);
+                    let block = hir::StmtKind::Block(self.resolve_block(block)?);
+                    self.pop_scope();
+                    block
+                }
                 ast::StmtKind::Return(expr) => self.resolve_return_stmt(expr)?,
                 ast::StmtKind::Defer(defer_kind) => self.resolve_defer_stmt(defer_kind)?,
                 ast::StmtKind::Break => hir::StmtKind::Break,
@@ -504,6 +519,12 @@ impl<'a> Resolver<'a> {
     }
 
     fn resolve_block(&mut self, block: ast::Block) -> Result<hir::Block, ResolveError> {
+        for stmt in &block.stmts {
+            if let ast::StmtKind::Decl(decl) = &stmt.kind {
+                self.declare_decl(decl.span, &decl.kind)?
+            }
+        }
+
         Ok(hir::Block {
             span: block.span,
             stmts: block
@@ -607,7 +628,11 @@ impl<'a> Resolver<'a> {
         span: Span,
         const_decl: ast::ConstDecl,
     ) -> Result<hir::ConstDecl, ResolveError> {
-        let sym = self.insert(span, &const_decl.name, SymbolKind::Const)?;
+        // Note: constants are predeclared
+        let sym = self.lookup(span, &const_decl.name).expect(&format!(
+            "bug: no constant named `{}` found after predeclaration",
+            const_decl.name
+        ));
 
         let hint = match const_decl.hint {
             Some(hint) => Some(self.resolve_type_hint(hint)?),
@@ -688,6 +713,22 @@ impl<'a> Resolver<'a> {
         Ok(())
     }
 
+    fn declare_const_decl(
+        &mut self,
+        span: Span,
+        decl: &ast::ConstDecl,
+    ) -> Result<SymbolId, ResolveError> {
+        self.insert(span, &decl.name, SymbolKind::Const)
+    }
+
+    fn declare_decl(&mut self, span: Span, decl: &ast::DeclKind) -> Result<(), ResolveError> {
+        if let ast::DeclKind::Const(constant) = decl {
+            self.declare_const_decl(span, constant)?;
+        }
+
+        Ok(())
+    }
+
     pub fn resolve(
         mut self,
         files: Vec<ast::File>,
@@ -696,6 +737,13 @@ impl<'a> Resolver<'a> {
 
         self.push_scope(ScopeKind::File);
         self.resolve_builtins()?;
+
+        for file in &files {
+            for decl in &file.declarations {
+                self.declare_decl(decl.span, &decl.kind)?
+            }
+        }
+
         for file in files {
             for decl in file.declarations {
                 program.declarations.push(self.resolve_decl(decl)?);

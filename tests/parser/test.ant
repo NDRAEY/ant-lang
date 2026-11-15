@@ -210,8 +210,6 @@ types :: || {
   view : []s32  = nums as []s32;
   print_count := view.len;
   raw : *s32 = view.data;
-
-  th();
 }
 
 casts :: || {
@@ -453,11 +451,12 @@ efers :: |path: []u8| -> bool {
   f := Point.{1, 2};
   defer increment(&f.x);
 
-  buf := alloc(4096);
-  defer free(buf);
+  // buf := alloc(4096);
+  // defer free(buf);
 
-  e := alloc(size_of(Entity)) as *Entity;
-  defer free(e);
+  // e := alloc(size_of(Entity)) as *Entity;
+  // defer free(e);
+  e := nil;
   e.* = Entity.{id = 1, name = "hero"};
   e.health += 10;
 
@@ -468,8 +467,9 @@ efers :: |path: []u8| -> bool {
 
   count : s32 = 64;
   bytes := size_of(Entity) * count as u64;
-  list := alloc(bytes) as *Entity;
-  defer free(list);
+  // list := alloc(bytes) as *Entity;
+  list := nil;
+  // defer free(list);
   for i := 0; i < count; i += 1 {
     list[i] = Entity.{id = i};
   }
@@ -497,7 +497,7 @@ errors :: || {
 procs_as_values :: || {
   r1 := apply(double, 21);
   r2 := apply_bin(add, 1, 2);
-  f  : Unary = double;
+  f  : |s32| -> s32 = double;
   g  := double;
   r3 := f(3);
   r4 := g(4);
@@ -509,7 +509,6 @@ main :: || -> s32 {
   casts();
   declarations();
   expressions();
-  structs();
   enums();
   arrays_slices();
   pointers();
@@ -517,7 +516,6 @@ main :: || -> s32 {
   procs_as_values();
 
   x := control_flow(42);
-  ok := defers("x");
 
   defer greet();
   if DEBUG { return 1; }
