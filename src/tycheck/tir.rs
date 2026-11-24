@@ -14,19 +14,13 @@ pub struct StructFieldInit {
 }
 
 #[derive(Clone, Debug)]
-pub enum StructInitFields {
-    Named(ThinVec<StructFieldInit>),
-    Ordered(ThinVec<Expr>),
-}
-
-#[derive(Clone, Debug)]
 pub enum ExprKind {
     Lit(Lit),
     Tuple(ThinVec<Expr>),
     Array(ThinVec<Expr>),
     Struct {
         ty: SymbolId,
-        fields: StructInitFields,
+        fields: ThinVec<StructFieldInit>,
     },
     Bin {
         lhs: Box<Expr>,

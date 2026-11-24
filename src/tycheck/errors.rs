@@ -6,7 +6,7 @@ use thiserror::Error;
 pub enum TypeCheckError {
     #[error("expected `{expected}` type, got `{got}` type")]
     #[diagnostic(code(tycheck::types_missmatch))]
-    TypesMIssmatch {
+    TypesMissmatch {
         expected: String,
         got: String,
         #[source_code]
@@ -16,12 +16,84 @@ pub enum TypeCheckError {
         #[label("this type is `{got}`")]
         got_span: SourceSpan,
     },
+    #[error("found amigious type. type hint is needed")]
+    #[diagnostic(code(tycheck::type_hint_needed))]
+    TypeHintNeeded {
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this type is ambigious")]
+        span: SourceSpan,
+    },
     #[error("found unknown type")]
     #[diagnostic(code(tycheck::unknown_type))]
     UnknownType {
         #[source_code]
         src: Arc<NamedSource<String>>,
         #[label("this type is unknown")]
+        span: SourceSpan,
+    },
+    #[error("invalid binary operation with type `{ty}`")]
+    #[diagnostic(code(tycheck::invalid_binary_operation))]
+    InvalidBinOp {
+        ty: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this operation is invalid")]
+        span: SourceSpan,
+    },
+    #[error("invalid deref operation with type `{ty}`")]
+    #[diagnostic(code(tycheck::invalid_deref_operation))]
+    InvalidDerefOp {
+        ty: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this operation is invalid")]
+        span: SourceSpan,
+    },
+    #[error("invalid unary operation with type `{ty}`")]
+    #[diagnostic(code(tycheck::invalid_unary_operation))]
+    InvalidUnOp {
+        ty: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this operation is invalid")]
+        span: SourceSpan,
+    },
+    #[error("`{ty}` is not a struct type")]
+    #[diagnostic(code(tycheck::not_a_struct_type))]
+    NotAStructType {
+        ty: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this literal is invalid")]
+        span: SourceSpan,
+    },
+    #[error("`{ty}` is not a struct value")]
+    #[diagnostic(code(tycheck::not_a_struct_value))]
+    NotAStructValue {
+        ty: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this field access is invalid")]
+        span: SourceSpan,
+    },
+    #[error("`{len}` is wrong array len")]
+    #[diagnostic(code(tycheck::invalid_array_length))]
+    InvalidArrayLength {
+        len: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this literal is invalid")]
+        span: SourceSpan,
+    },
+    #[error("unknown field `{field}` for struct `{struct_}`")]
+    #[diagnostic(code(tycheck::unknown_struct_field))]
+    UnknownStructField {
+        field: String,
+        struct_: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this field access is invalid")]
         span: SourceSpan,
     },
 }

@@ -214,6 +214,7 @@ impl ConstValue {
 
 #[derive(Clone, Debug)]
 pub struct ConstDecl {
+    pub name: String,
     pub sym: SymbolId,
     pub hint: Option<TypeHint>,
     pub value: ConstValue,
@@ -221,6 +222,7 @@ pub struct ConstDecl {
 
 #[derive(Clone, Debug)]
 pub struct VarDecl {
+    pub name: String,
     pub sym: SymbolId,
     pub hint: Option<TypeHint>,
     pub value: Option<Expr>,

@@ -2,6 +2,7 @@ use crate::ctxt::source_map::FileId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SymbolId(u32);
+impl nohash_hasher::IsEnabled for SymbolId {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SymbolKind {

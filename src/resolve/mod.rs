@@ -656,7 +656,12 @@ impl<'a> Resolver<'a> {
             ast::ConstValue::Value(expr) => hir::ConstValue::Value(self.resolve_expr(expr)?),
         };
 
-        Ok(hir::ConstDecl { sym, hint, value })
+        Ok(hir::ConstDecl {
+            name: const_decl.name,
+            sym,
+            hint,
+            value,
+        })
     }
 
     fn resolve_var_decl_kind(
@@ -679,7 +684,12 @@ impl<'a> Resolver<'a> {
             None => None,
         };
 
-        Ok(hir::VarDecl { sym, hint, value })
+        Ok(hir::VarDecl {
+            name: var_decl.name,
+            sym,
+            hint,
+            value,
+        })
     }
 
     fn resolve_decl_kind(
