@@ -1,8 +1,6 @@
 pub mod errors;
 pub mod source_map;
 
-use nohash_hasher::BuildNoHashHasher;
-
 use crate::{
     ctxt::{
         errors::CompileError,
@@ -10,9 +8,10 @@ use crate::{
     },
     lex::Lexer,
     parse::{Parser, ast},
-    resolve::{Resolver, hir, symbol::SymbolTable},
+    resolve::{ResolveResults, Resolver, hir, symbol::SymbolTable},
     util::NoHashMap,
 };
+use nohash_hasher::BuildNoHashHasher;
 use std::{fs, path::PathBuf};
 
 /// Defines compilation's input data
@@ -66,10 +65,7 @@ impl CompileCtxt {
         Ok(result)
     }
 
-    fn resolve(
-        &mut self,
-        files: Vec<ast::File>,
-    ) -> Result<(hir::Program, SymbolTable), CompileError> {
+    fn resolve(&mut self, files: Vec<ast::File>) -> Result<ResolveResults, CompileError> {
         let resolver = Resolver::new(self);
         Ok(resolver.resolve(files)?)
     }
@@ -77,7 +73,7 @@ impl CompileCtxt {
     pub fn compile(&mut self) -> Result<(hir::Program, SymbolTable), CompileError> {
         let files = self.read()?;
         let ast = self.parse(files)?;
-        let hir = self.resolve(ast.values().cloned().collect());
-        hir
+        let resolve_results = self.resolve(ast.values().cloned().collect());
+        todo!()
     }
 }

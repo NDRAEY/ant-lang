@@ -3,18 +3,26 @@ use std::sync::Arc;
 use thiserror::Error;
 
 #[derive(Error, Diagnostic, Debug)]
+pub enum Marker {
+    #[error("this type is `{ty}`")]
+    #[diagnostic(code(tycheck::types_missmatch))]
+    ThisType {
+        ty: String,
+        src: Arc<NamedSource<String>>,
+        #[label()]
+        span: SourceSpan,
+    },
+}
+
+#[derive(Error, Diagnostic, Debug)]
 pub enum TypeCheckError {
     #[error("expected `{expected}` type, got `{got}` type")]
     #[diagnostic(code(tycheck::types_missmatch))]
     TypesMissmatch {
         expected: String,
         got: String,
-        #[source_code]
-        src: Arc<NamedSource<String>>,
-        #[label("this type is `{expected}`")]
-        expected_span: SourceSpan,
-        #[label("this type is `{got}`")]
-        got_span: SourceSpan,
+        #[related]
+        markers: Vec<Marker>,
     },
     #[error("found amigious type. type hint is needed")]
     #[diagnostic(code(tycheck::type_hint_needed))]

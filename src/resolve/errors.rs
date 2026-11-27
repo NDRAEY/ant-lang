@@ -21,9 +21,9 @@ pub enum ResolveError {
         #[label("this couldn't be a struct name")]
         span: SourceSpan,
     },
-    #[error("constant `{name}` is already defined in scope")]
+    #[error("constant `{name}` is already declared in scope")]
     #[diagnostic(code(res::redefinition))]
-    ConstRedefinition {
+    ConstRedeclaration {
         name: String,
         #[source_code]
         src: Arc<NamedSource<String>>,

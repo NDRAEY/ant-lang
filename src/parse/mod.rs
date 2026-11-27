@@ -1,8 +1,6 @@
 pub mod ast;
 pub mod errors;
 
-use std::sync::Arc;
-
 use crate::{
     ctxt::{CompileCtxt, source_map::FileId},
     lex::{
@@ -21,6 +19,7 @@ use crate::{
     },
 };
 use miette::NamedSource;
+use std::sync::Arc;
 use thin_vec::ThinVec;
 
 pub type ParseResult<T> = Result<T, ParseError>;

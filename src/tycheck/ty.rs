@@ -1,3 +1,5 @@
+use std::fmt::Display;
+
 use crate::resolve::symbol::SymbolId;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -8,9 +10,6 @@ pub struct StructId(u32);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EnumId(u32);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MetaId(u32);
 
 #[derive(Debug, Clone, Eq)]
 pub enum Type {
@@ -34,7 +33,7 @@ pub enum Type {
     Array { ty: TypeId, len: usize },
     Struct(StructId),
     Enum(EnumId),
-    Meta(MetaId),
+    Comptime(Comptime),
 }
 
 impl PartialEq for Type {
@@ -67,7 +66,7 @@ impl PartialEq for Type {
             (Self::Tuple(l0), Self::Tuple(r0)) => l0 == r0,
             (Self::Struct(l0), Self::Struct(r0)) => l0 == r0,
             (Self::Enum(l0), Self::Enum(r0)) => l0 == r0,
-            (Self::Meta(l0), Self::Meta(r0)) => l0 == r0,
+            (Self::Comptime(l0), Self::Comptime(r0)) => l0 == r0,
             _ => core::mem::discriminant(self) == core::mem::discriminant(other),
         }
     }
@@ -112,9 +111,25 @@ impl Type {
             ),
             Type::Struct(id) => tt.get_struct(*id).name.clone(),
             Type::Enum(id) => tt.get_enum(*id).name.clone(),
-            Type::Meta(id) => match tt.get_meta(*id) {
-                Meta::Struct(id) => format!("@{}", tt.get_struct(*id).name),
-                Meta::Enum(id) => format!("@{}", tt.get_enum(*id).name),
+            Type::Comptime(comptime) => match comptime {
+                Comptime::Struct(id) => format!("@{}", tt.get_struct(*id).name),
+                Comptime::Enum(id) => format!("@{}", tt.get_enum(*id).name),
+                Comptime::Primitive(primitive) => match primitive {
+                    ComptimePrimitive::S8 => "@s8",
+                    ComptimePrimitive::S16 => "@s16",
+                    ComptimePrimitive::S32 => todo!(),
+                    ComptimePrimitive::S64 => todo!(),
+                    ComptimePrimitive::U8 => todo!(),
+                    ComptimePrimitive::U16 => todo!(),
+                    ComptimePrimitive::U32 => todo!(),
+                    ComptimePrimitive::U64 => todo!(),
+                    ComptimePrimitive::F32 => todo!(),
+                    ComptimePrimitive::F64 => todo!(),
+                    ComptimePrimitive::Bool => todo!(),
+                    ComptimePrimitive::Void => todo!(),
+                    ComptimePrimitive::Never => todo!(),
+                }
+                .to_owned(),
             },
         }
     }
@@ -144,17 +159,54 @@ pub struct Enum {
     pub members: Vec<SymbolId>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Meta {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComptimePrimitive {
+    S8,
+    S16,
+    S32,
+    S64,
+    U8,
+    U16,
+    U32,
+    U64,
+    F32,
+    F64,
+    Bool,
+    Void,
+    Never,
+}
+
+impl Display for ComptimePrimitive {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ComptimePrimitive::S8 => write!(f, "@s8"),
+            ComptimePrimitive::S16 => write!(f, "@s16"),
+            ComptimePrimitive::S32 => write!(f, "@s32"),
+            ComptimePrimitive::S64 => write!(f, "@s64"),
+            ComptimePrimitive::U8 => write!(f, "@u8"),
+            ComptimePrimitive::U16 => write!(f, "@u16"),
+            ComptimePrimitive::U32 => write!(f, "@u32"),
+            ComptimePrimitive::U64 => write!(f, "@u64"),
+            ComptimePrimitive::F32 => write!(f, "@f32"),
+            ComptimePrimitive::F64 => write!(f, "@f64"),
+            ComptimePrimitive::Bool => write!(f, "@bool"),
+            ComptimePrimitive::Void => write!(f, "@void"),
+            ComptimePrimitive::Never => write!(f, "@never"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Comptime {
     Struct(StructId),
     Enum(EnumId),
+    Primitive(ComptimePrimitive),
 }
 
 pub struct TypeTable {
     types: Vec<Type>,
     structs: Vec<Struct>,
     enums: Vec<Enum>,
-    metas: Vec<Meta>,
 }
 
 impl TypeTable {
@@ -163,17 +215,16 @@ impl TypeTable {
             types: vec![],
             structs: vec![],
             enums: vec![],
-            metas: vec![],
         }
     }
 
+    pub fn eq(&mut self, l: TypeId, r: TypeId) -> bool {
+        self.get_type(l) == self.get_type(r)
+    }
+
     pub fn intern_type(&mut self, ty: Type) -> TypeId {
-        if let Some(i) = self.types.iter().position(|t| *t == ty) {
-            TypeId(i as u32)
-        } else {
-            self.types.push(ty);
-            TypeId(self.types.len() as u32 - 1)
-        }
+        self.types.push(ty);
+        TypeId(self.types.len() as u32 - 1)
     }
 
     pub fn get_type(&self, id: TypeId) -> &Type {
@@ -189,6 +240,10 @@ impl TypeTable {
         &self.structs[id.0 as usize]
     }
 
+    pub fn get_struct_mut(&mut self, id: StructId) -> &mut Struct {
+        &mut self.structs[id.0 as usize]
+    }
+
     pub fn intern_enum(&mut self, e: Enum) -> EnumId {
         self.enums.push(e);
         EnumId(self.enums.len() as u32 - 1)
@@ -198,12 +253,63 @@ impl TypeTable {
         &self.enums[id.0 as usize]
     }
 
-    pub fn intern_meta(&mut self, m: Meta) -> MetaId {
-        self.metas.push(m);
-        MetaId(self.metas.len() as u32 - 1)
+    pub fn s8(&mut self) -> TypeId {
+        self.intern_type(Type::S8)
     }
 
-    pub fn get_meta(&self, id: MetaId) -> &Meta {
-        &self.metas[id.0 as usize]
+    pub fn s16(&mut self) -> TypeId {
+        self.intern_type(Type::S16)
+    }
+
+    pub fn s32(&mut self) -> TypeId {
+        self.intern_type(Type::S32)
+    }
+
+    pub fn s64(&mut self) -> TypeId {
+        self.intern_type(Type::S64)
+    }
+
+    pub fn u8(&mut self) -> TypeId {
+        self.intern_type(Type::U8)
+    }
+
+    pub fn u16(&mut self) -> TypeId {
+        self.intern_type(Type::U16)
+    }
+
+    pub fn u32(&mut self) -> TypeId {
+        self.intern_type(Type::U32)
+    }
+
+    pub fn u64(&mut self) -> TypeId {
+        self.intern_type(Type::U64)
+    }
+
+    pub fn bool(&mut self) -> TypeId {
+        self.intern_type(Type::Bool)
+    }
+
+    pub fn void(&mut self) -> TypeId {
+        self.intern_type(Type::Void)
+    }
+
+    pub fn never(&mut self) -> TypeId {
+        self.intern_type(Type::Never)
+    }
+
+    pub fn array(&mut self, ty: TypeId, len: usize) -> TypeId {
+        self.intern_type(Type::Array { ty, len })
+    }
+
+    pub fn slice(&mut self, ty: TypeId) -> TypeId {
+        self.intern_type(Type::Slice(ty))
+    }
+
+    pub fn ptr(&mut self, ty: TypeId) -> TypeId {
+        self.intern_type(Type::Ptr(ty))
+    }
+
+    pub fn proc(&mut self, params: Vec<TypeId>, result: TypeId) -> TypeId {
+        self.intern_type(Type::Proc { params, result })
     }
 }
