@@ -21,7 +21,7 @@ use crate::{
 };
 use miette::NamedSource;
 use nohash_hasher::BuildNoHashHasher;
-use std::sync::Arc;
+use std::{f64::consts, sync::Arc};
 use thin_vec::{ThinVec, thin_vec};
 
 #[derive(Debug, Clone, Copy)]
@@ -36,12 +36,19 @@ impl Expectation {
     }
 }
 
+pub type TypeCheckResult<T> = Result<T, TypeCheckError>;
+
+pub struct TypeCheckFnCtxt {
+    return_type: TypeId,
+}
+
 pub struct TypeChecker<'a, 'b> {
     ctxt: &'a CompileCtxt,
     symbol_table: &'b SymbolTable,
     resolved_builtins: &'b ResolvedBuiltins,
     type_table: TypeTable,
     symbol_types: NoHashMap<SymbolId, TypeId>,
+    function_ctxts: Vec<TypeCheckFnCtxt>,
 }
 
 impl<'a, 'b> TypeChecker<'a, 'b> {
@@ -56,11 +63,34 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             resolved_builtins,
             type_table: TypeTable::new(),
             symbol_types: NoHashMap::with_hasher(BuildNoHashHasher::new()),
+            function_ctxts: Vec::new(),
         }
     }
 
     fn named_source(&self, file: FileId) -> Arc<NamedSource<String>> {
         self.ctxt.source_map.get(file).clone()
+    }
+
+    fn function_ctxt(&self) -> Option<&TypeCheckFnCtxt> {
+        self.function_ctxts.last()
+    }
+
+    fn push_function_ctxt(&mut self, return_type: TypeId) {
+        self.function_ctxts.push(TypeCheckFnCtxt { return_type });
+    }
+
+    fn pop_function_ctxt(&mut self) {
+        self.function_ctxts.pop();
+    }
+
+    fn with_function_ctxt<F, R>(&mut self, return_type: TypeId, f: F) -> R
+    where
+        F: FnOnce() -> R,
+    {
+        self.push_function_ctxt(return_type);
+        let result = f();
+        self.pop_function_ctxt();
+        result
     }
 
     fn types_mismatch(
@@ -147,6 +177,20 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         }
     }
 
+    fn types_equal(
+        &mut self,
+        expected: TypeId,
+        got: TypeId,
+        expected_span: Span,
+        got_span: Span,
+    ) -> TypeCheckResult<()> {
+        if self.type_table.eq(expected, got) {
+            Ok(())
+        } else {
+            Err(self.types_mismatch_ids(expected, got, expected_span, got_span))
+        }
+    }
+
     fn infer_id_type_hint(&mut self, sym: SymbolId) -> Result<TypeId, TypeCheckError> {
         Ok(*self
             .symbol_types
@@ -155,71 +199,71 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     }
 
     fn infer_never_type_hint(&mut self) -> Result<TypeId, TypeCheckError> {
-        Ok(self.type_table.intern_type(Type::Never))
+        Ok(self.type_table.never())
     }
 
-    fn infer_ptr_type_hint(&mut self, ty: Box<hir::TypeHint>) -> Result<TypeId, TypeCheckError> {
-        let inner = self.infer_type_hint(*ty)?;
+    fn infer_ptr_type_hint(&mut self, ty: &hir::TypeHint) -> Result<TypeId, TypeCheckError> {
+        let inner = self.infer_type_hint(ty)?;
 
         Ok(self.type_table.ptr(inner))
     }
 
     fn infer_proc_type_hint(
         &mut self,
-        params: Vec<hir::TypeHint>,
-        result: Option<Box<hir::TypeHint>>,
+        params: &[hir::TypeHint],
+        result: &Option<Box<hir::TypeHint>>,
     ) -> Result<TypeId, TypeCheckError> {
         let params = params
             .into_iter()
             .map(|p| self.infer_type_hint(p))
             .collect::<Result<Vec<_>, TypeCheckError>>()?;
         let result = match result {
-            Some(ty) => self.infer_type_hint(*ty)?,
-            None => self.type_table.intern_type(Type::Void),
+            Some(ty) => self.infer_type_hint(ty)?,
+            None => self.type_table.void(),
         };
 
-        Ok(self.type_table.intern_type(Type::Proc { params, result }))
+        Ok(self.type_table.proc(params, result))
     }
 
-    fn infer_tuple_type_hint(&mut self, tys: Vec<hir::TypeHint>) -> Result<TypeId, TypeCheckError> {
+    fn infer_tuple_type_hint(&mut self, tys: &[hir::TypeHint]) -> Result<TypeId, TypeCheckError> {
         let tys = tys
             .into_iter()
             .map(|p| self.infer_type_hint(p))
             .collect::<Result<Vec<_>, TypeCheckError>>()?;
 
-        Ok(self.type_table.intern_type(Type::Tuple(tys)))
+        Ok(self.type_table.tuple(tys))
     }
 
-    fn infer_slice_type_hint(&mut self, ty: Box<hir::TypeHint>) -> Result<TypeId, TypeCheckError> {
-        let ty = self.infer_type_hint(*ty)?;
+    fn infer_slice_type_hint(&mut self, ty: &hir::TypeHint) -> Result<TypeId, TypeCheckError> {
+        let ty = self.infer_type_hint(ty)?;
 
-        Ok(self.type_table.intern_type(Type::Slice(ty)))
+        Ok(self.type_table.slice(ty))
     }
 
     fn infer_array_type_hint(
         &mut self,
         span: Span,
-        len: Token,
-        ty: Box<hir::TypeHint>,
+        len: &Token,
+        ty: &hir::TypeHint,
     ) -> Result<TypeId, TypeCheckError> {
-        let ty = self.infer_type_hint(*ty)?;
+        let ty = self.infer_type_hint(ty)?;
         let len = match len.lexeme.parse::<usize>() {
             Ok(len) => len,
             Err(_) => {
                 return Err(TypeCheckError::InvalidArrayLength {
-                    len: len.lexeme,
+                    len: len.lexeme.clone(),
                     src: self.named_source(span.file),
                     span: span.span,
                 });
             }
         };
 
-        Ok(self.type_table.intern_type(Type::Array { len, ty }))
+        Ok(self.type_table.array(ty, len))
     }
 
-    fn infer_type_hint(&mut self, hint: hir::TypeHint) -> Result<TypeId, TypeCheckError> {
-        match hint.kind {
-            hir::TypeHintKind::Id(sym) => self.infer_id_type_hint(sym),
+    fn infer_type_hint(&mut self, hint: &hir::TypeHint) -> Result<TypeId, TypeCheckError> {
+        match &hint.kind {
+            hir::TypeHintKind::Id(sym) => self.infer_id_type_hint(*sym),
             hir::TypeHintKind::Never => self.infer_never_type_hint(),
             hir::TypeHintKind::Ptr(ty) => self.infer_ptr_type_hint(ty),
             hir::TypeHintKind::Proc { params, result } => self.infer_proc_type_hint(params, result),
@@ -235,14 +279,14 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         expectation: Expectation,
     ) -> Result<TypeId, TypeCheckError> {
         match self.type_table.get_type(expectation.ty) {
-            ty::Type::S8
-            | ty::Type::S16
-            | ty::Type::S32
-            | ty::Type::S64
-            | ty::Type::U8
-            | ty::Type::U16
-            | ty::Type::U32
-            | ty::Type::U64 => Ok(expectation.ty),
+            Type::S8
+            | Type::S16
+            | Type::S32
+            | Type::S64
+            | Type::U8
+            | Type::U16
+            | Type::U32
+            | Type::U64 => Ok(expectation.ty),
             expected => Err(self.types_mismatch_str(
                 expected.to_string(&self.type_table).as_str(),
                 "any int",
@@ -259,7 +303,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         expectation: Expectation,
     ) -> Result<TypeId, TypeCheckError> {
         match self.type_table.get_type(expectation.ty) {
-            ty::Type::F32 | ty::Type::F64 => Ok(expectation.ty),
+            Type::F32 | Type::F64 => Ok(expectation.ty),
             expected => Err(self.types_mismatch_str(
                 expected.to_string(&self.type_table).as_str(),
                 "any float",
@@ -276,7 +320,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         expectation: Expectation,
     ) -> Result<TypeId, TypeCheckError> {
         match self.type_table.get_type(expectation.ty) {
-            ty::Type::Bool => Ok(expectation.ty),
+            Type::Bool => Ok(expectation.ty),
             expected => Err(self.types_mismatch(expected, &Type::Bool, expectation.span, span)),
         }
     }
@@ -286,46 +330,27 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         span: Span,
         expectation: Expectation,
     ) -> Result<TypeId, TypeCheckError> {
-        match self.type_table.get_type(expectation.ty) {
-            ty::Type::Slice(expected) => {
-                if *self.type_table.get_type(*expected) == Type::U8 {
-                    Ok(expectation.ty)
-                } else {
-                    let slice_type = self
-                        .type_table
-                        .intern_type(Type::Slice(self.type_table.intern_type(Type::U8)));
-                    Err(self.types_mismatch_ids(*expected, slice_type, expectation.span, span))
-                }
+        if let Type::Slice(expected) = self.type_table.get_type(expectation.ty) {
+            if *self.type_table.get_type(*expected) == Type::U8 {
+                Ok(expectation.ty)
+            } else {
+                let str = self.type_table.string();
+                Err(self.types_mismatch_ids(expectation.ty, str, expectation.span, span))
             }
-            expected => {
-                return Err(TypeCheckError::TypesMissmatch {
-                    expected: expected.to_string(&self.type_table),
-                    got: Type::Slice(self.type_table.intern_type(Type::U8))
-                        .to_string(&self.type_table),
-                    src: self.named_source(span.file),
-                    expected_span: expectation.span.span,
-                    got_span: span.span,
-                });
-            }
+        } else {
+            let str = self.type_table.string();
+            Err(self.types_mismatch_ids(expectation.ty, str, expectation.span, span))
         }
     }
 
     fn infer_char_lit(
         &mut self,
         span: Span,
-        expectation: TypeExpectation,
+        expectation: Expectation,
     ) -> Result<TypeId, TypeCheckError> {
         match self.type_table.get_type(expectation.ty) {
-            ty::Type::U8 => Ok(expectation.ty),
-            expected => {
-                return Err(TypeCheckError::TypesMissmatch {
-                    expected: expected.to_string(&self.type_table),
-                    got: ty::Type::U8.to_string(&self.type_table),
-                    src: self.named_source(span.file),
-                    expected_span: expectation.span.span,
-                    got_span: span.span,
-                });
-            }
+            Type::U8 => Ok(expectation.ty),
+            expected => Err(self.types_mismatch(expected, &Type::U8, expectation.span, span)),
         }
     }
 
@@ -335,16 +360,13 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         expectation: Expectation,
     ) -> Result<TypeId, TypeCheckError> {
         match self.type_table.get_type(expectation.ty) {
-            ty::Type::Ptr(_) => Ok(expectation.ty),
-            expected => {
-                return Err(TypeCheckError::TypesMissmatch {
-                    expected: expected.to_string(&self.type_table),
-                    got: "any ptr".to_owned(),
-                    src: self.named_source(span.file),
-                    expected_span: expectation.span.span,
-                    got_span: span.span,
-                });
-            }
+            Type::Ptr(_) => Ok(expectation.ty),
+            expected => Err(self.types_mismatch_str(
+                expected.to_string(&self.type_table).as_str(),
+                "any ptr",
+                expectation.span,
+                span,
+            )),
         }
     }
 
@@ -396,17 +418,15 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             .collect::<Result<ThinVec<_>, TypeCheckError>>()?;
         let ty = self
             .type_table
-            .intern_type(Type::Tuple(elements.iter().map(|e| e.ty).collect()));
+            .tuple(elements.iter().map(|e| e.ty).collect());
 
-        if expectation.ty != ty {
-            Err(self.types_mismatch_error(expectation.ty, ty, expectation.span, span))
-        } else {
-            Ok(tir::Expr {
-                span,
-                ty: expectation.ty,
-                kind: tir::ExprKind::Tuple(elements),
-            })
-        }
+        self.types_equal(expectation.ty, ty, expectation.span, span)?;
+
+        Ok(tir::Expr {
+            span,
+            ty: expectation.ty,
+            kind: tir::ExprKind::Tuple(elements),
+        })
     }
 
     fn infer_tuple_without_expectation(
@@ -420,7 +440,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             .collect::<Result<ThinVec<_>, TypeCheckError>>()?;
         let ty = self
             .type_table
-            .intern_type(Type::Tuple(elements.iter().map(|e| e.ty).collect()));
+            .tuple(elements.iter().map(|e| e.ty).collect());
 
         Ok(tir::Expr {
             span,
@@ -441,58 +461,46 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         }
     }
 
+    fn ensure_element_types_equal(
+        &mut self,
+        span: Span,
+        elements: &ThinVec<tir::Expr>,
+    ) -> Result<TypeId, TypeCheckError> {
+        let Some(first) = elements.first() else {
+            return Err(TypeCheckError::TypeHintNeeded {
+                src: self.named_source(span.file),
+                span: span.span,
+            });
+        };
+
+        for element in elements {
+            self.types_equal(first.ty, element.ty, first.span, element.span)?;
+        }
+
+        Ok(first.ty)
+    }
+
     fn infer_array_with_expectation(
         &mut self,
         span: Span,
         vec: ThinVec<hir::Expr>,
-        expectation: TypeExpectation,
+        expectation: Expectation,
     ) -> Result<tir::Expr, TypeCheckError> {
-        let exprs = vec
+        let len = vec.len();
+        let elements = vec
             .into_iter()
             .map(|e| self.infer_expr(e, None))
             .collect::<Result<ThinVec<_>, TypeCheckError>>()?;
-        let ty = match exprs.first() {
-            Some(expected) => {
-                if let Some(got) = exprs.iter().find(|e| e.ty != expected.ty) {
-                    return Err(TypeCheckError::TypesMissmatch {
-                        expected: self
-                            .type_table
-                            .get_type(expected.ty)
-                            .to_string(&self.type_table),
-                        got: self.type_table.get_type(got.ty).to_string(&self.type_table),
-                        src: self.named_source(span.file),
-                        expected_span: expected.span.span,
-                        got_span: got.span.span,
-                    });
-                }
 
-                expected.ty
-            }
-            None => {
-                return Err(TypeCheckError::TypeHintNeeded {
-                    src: self.named_source(span.file),
-                    span: span.span,
-                });
-            }
-        };
+        let element_ty = self.ensure_element_types_equal(span, &elements)?;
+        let ty = self.type_table.array(element_ty, len);
 
-        if ty != expectation.ty {
-            return Err(TypeCheckError::TypesMissmatch {
-                expected: self
-                    .type_table
-                    .get_type(expectation.ty)
-                    .to_string(&self.type_table),
-                got: self.type_table.get_type(ty).to_string(&self.type_table),
-                src: self.named_source(span.file),
-                expected_span: expectation.span.span,
-                got_span: span.span,
-            });
-        }
+        self.types_equal(expectation.ty, ty, expectation.span, span)?;
 
         Ok(tir::Expr {
             span,
             ty,
-            kind: tir::ExprKind::Array(exprs),
+            kind: tir::ExprKind::Array(elements),
         })
     }
 
@@ -502,42 +510,18 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         vec: ThinVec<hir::Expr>,
     ) -> Result<tir::Expr, TypeCheckError> {
         let len = vec.len();
-        let exprs = vec
+        let elements = vec
             .into_iter()
             .map(|e| self.infer_expr(e, None))
             .collect::<Result<ThinVec<_>, TypeCheckError>>()?;
-        let ty = match exprs.first() {
-            Some(expected) => {
-                if let Some(got) = exprs.iter().find(|e| e.ty != expected.ty) {
-                    return Err(TypeCheckError::TypesMissmatch {
-                        expected: self
-                            .type_table
-                            .get_type(expected.ty)
-                            .to_string(&self.type_table),
-                        got: self.type_table.get_type(got.ty).to_string(&self.type_table),
-                        src: self.named_source(span.file),
-                        expected_span: expected.span.span,
-                        got_span: got.span.span,
-                    });
-                }
 
-                self.type_table.intern_type(Type::Array {
-                    ty: expected.ty,
-                    len,
-                })
-            }
-            None => {
-                return Err(TypeCheckError::TypeHintNeeded {
-                    src: self.named_source(span.file),
-                    span: span.span,
-                });
-            }
-        };
+        let element_ty = self.ensure_element_types_equal(span, &elements)?;
+        let ty = self.type_table.array(element_ty, len);
 
         Ok(tir::Expr {
             span,
             ty,
-            kind: tir::ExprKind::Array(exprs),
+            kind: tir::ExprKind::Array(elements),
         })
     }
 
@@ -545,7 +529,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         &mut self,
         span: Span,
         vec: ThinVec<hir::Expr>,
-        expectation: Option<TypeExpectation>,
+        expectation: Option<Expectation>,
     ) -> Result<tir::Expr, TypeCheckError> {
         match expectation {
             Some(expectation) => self.infer_array_with_expectation(span, vec, expectation),
@@ -571,7 +555,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 Some(field) => {
                     let expr = self.infer_expr(
                         field_initializer.value,
-                        Some(TypeExpectation {
+                        Some(Expectation {
                             span: field_initializer.span,
                             ty: field.ty,
                         }),
@@ -618,16 +602,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             .expect("bug: no struct lit sym type");
 
         let struct_id = match self.type_table.get_type(struct_ty) {
-            Type::Comptime(id) => match self.type_table.get_meta(*id) {
-                ty::Meta::Struct(struct_id) => *struct_id,
-                _ => {
-                    return Err(TypeCheckError::NotAStructType {
-                        src: self.named_source(span.file),
-                        span: span.span,
-                        ty: Type::Comptime(*id).to_string(&self.type_table),
-                    });
-                }
-            },
+            Type::Comptime(Comptime::Struct(struct_id)) => *struct_id,
             other => {
                 return Err(TypeCheckError::NotAStructType {
                     src: self.named_source(span.file),
@@ -657,20 +632,12 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         lhs: Box<hir::Expr>,
         rhs: Box<hir::Expr>,
         op: BinOp,
-        expectation: Option<TypeExpectation>,
+        expectation: Option<Expectation>,
     ) -> Result<tir::Expr, TypeCheckError> {
         let lhs = self.infer_expr(*lhs, expectation)?;
         let rhs = self.infer_expr(*rhs, expectation)?;
 
-        if lhs.ty != rhs.ty {
-            return Err(TypeCheckError::TypesMissmatch {
-                expected: self.type_table.get_type(lhs.ty).to_string(&self.type_table),
-                got: self.type_table.get_type(rhs.ty).to_string(&self.type_table),
-                src: self.named_source(span.file),
-                expected_span: lhs.span.span,
-                got_span: rhs.span.span,
-            });
-        }
+        self.types_equal(lhs.ty, rhs.ty, lhs.span, rhs.span)?;
 
         if !match op {
             BinOp::Add
@@ -694,7 +661,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 | Type::F64 => true,
                 _ => false,
             },
-            BinOp::Rem | BinOp::Band | BinOp::Bor | BinOp::Xor | BinOp::Shl | BinOp::Shr => {
+            BinOp::Band | BinOp::Bor | BinOp::Xor | BinOp::Shl | BinOp::Shr => {
                 match self.type_table.get_type(lhs.ty) {
                     Type::S8
                     | Type::S16
@@ -737,7 +704,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         span: Span,
         value: Box<hir::Expr>,
         op: UnOp,
-        expectation: Option<TypeExpectation>,
+        expectation: Option<Expectation>,
     ) -> Result<tir::Expr, TypeCheckError> {
         let value = self.infer_expr(*value, expectation)?;
 
@@ -799,8 +766,8 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         value: Box<hir::Expr>,
         ty: hir::TypeHint,
     ) -> Result<tir::Expr, TypeCheckError> {
-        let ty = self.infer_type_hint(ty)?;
-        let value = Box::new(self.infer_expr(*value, Some(TypeExpectation { span, ty }))?);
+        let ty = self.infer_type_hint(&ty)?;
+        let value = Box::new(self.infer_expr(*value, Some(Expectation { span, ty }))?);
 
         Ok(tir::Expr {
             span,
@@ -813,7 +780,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         &mut self,
         span: Span,
         sym: SymbolId,
-        expectation: Option<TypeExpectation>,
+        expectation: Option<Expectation>,
     ) -> Result<tir::Expr, TypeCheckError> {
         let ty = *self
             .symbol_types
@@ -822,20 +789,8 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
         let ty = match expectation {
             Some(expectation) => {
-                if expectation.ty == ty {
-                    expectation.ty
-                } else {
-                    return Err(TypeCheckError::TypesMissmatch {
-                        expected: self
-                            .type_table
-                            .get_type(expectation.ty)
-                            .to_string(&self.type_table),
-                        got: self.type_table.get_type(ty).to_string(&self.type_table),
-                        src: self.named_source(span.file),
-                        expected_span: expectation.span.span,
-                        got_span: span.span,
-                    });
-                }
+                self.types_equal(expectation.ty, ty, expectation.span, span)?;
+                expectation.ty
             }
             None => ty,
         };
@@ -900,7 +855,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     fn infer_expr_inner(
         &mut self,
         expr: hir::Expr,
-        expectation: Option<TypeExpectation>,
+        expectation: Option<Expectation>,
     ) -> Result<tir::Expr, TypeCheckError> {
         match expr.kind {
             hir::ExprKind::Lit(lit) => self.infer_lit_expr(expr.span, lit, expectation),
@@ -930,39 +885,23 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     fn infer_expr(
         &mut self,
         expr: hir::Expr,
-        expectation: Option<TypeExpectation>,
+        expectation: Option<Expectation>,
     ) -> Result<tir::Expr, TypeCheckError> {
         let expr = self.infer_expr_inner(expr, expectation)?;
 
         match expectation {
             Some(expectation) => {
-                if expectation.ty == expr.ty {
-                    Ok(expr)
-                } else {
-                    Err(TypeCheckError::TypesMissmatch {
-                        expected: self
-                            .type_table
-                            .get_type(expectation.ty)
-                            .to_string(&self.type_table),
-                        got: self
-                            .type_table
-                            .get_type(expr.ty)
-                            .to_string(&self.type_table),
-                        src: self.named_source(expectation.span.file),
-                        expected_span: expectation.span.span,
-                        got_span: expr.span.span,
-                    })
-                }
+                self.types_equal(expectation.ty, expr.ty, expectation.span, expr.span);
+                Ok(expr)
             }
             None => Ok(expr),
         }
     }
 
-    fn register_struct_decl(
+    fn register_struct_const_decl(
         &mut self,
         name: &str,
         sym: SymbolId,
-        fields: &[hir::StructField],
     ) -> Result<(), TypeCheckError> {
         let struct_ = Struct {
             name: name.to_owned(),
@@ -972,13 +911,26 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let struct_id = self.type_table.intern_struct(struct_);
         let type_id = self
             .type_table
-            .intern_type(Type::Comptime(Meta::Struct(struct_id)));
+            .intern_type(Type::Comptime(Comptime::Struct(struct_id)));
 
         self.symbol_types.insert(sym, type_id);
+
         Ok(())
     }
 
-    fn register_enum_decl(
+    fn choose_enum_type(&mut self, members_amount: usize) -> Result<TypeId, TypeCheckError> {
+        if members_amount <= u8::MAX as usize {
+            Ok(self.type_table.u8())
+        } else if members_amount <= u16::MAX as usize {
+            Ok(self.type_table.u16())
+        }
+        // Todo: we need to return an error if members amount > `u32::MAX`
+        else {
+            Ok(self.type_table.u32())
+        }
+    }
+
+    fn register_enum_const_decl(
         &mut self,
         name: &str,
         sym: SymbolId,
@@ -986,136 +938,235 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     ) -> Result<(), TypeCheckError> {
         let enum_ = Enum {
             name: name.to_owned(),
+            ty: self.choose_enum_type(members.len())?,
             members: members.iter().map(|m| m.sym).collect(),
         };
 
         let enum_id = self.type_table.intern_enum(enum_);
-        let meta_id = self.type_table.intern_meta(Meta::Enum(enum_id));
-        let type_id = self.type_table.intern_type(Type::Comptime(meta_id));
+        let type_id = self
+            .type_table
+            .intern_type(Type::Comptime(Comptime::Enum(enum_id)));
+
+        for member in members {
+            self.symbol_types
+                .insert(member.sym, self.type_table.intern_type(Type::Enum(enum_id)));
+        }
 
         self.symbol_types.insert(sym, type_id);
+
+        Ok(())
+    }
+
+    fn register_type_const_decl(
+        &mut self,
+        sym: SymbolId,
+        ty: &hir::TypeHint,
+    ) -> Result<(), TypeCheckError> {
+        let ty = self.infer_type_hint(ty)?;
+        self.symbol_types.insert(sym, ty);
+
         Ok(())
     }
 
     fn register_const_decl(&mut self, constant: &hir::ConstDecl) -> Result<(), TypeCheckError> {
-        match constant.value {
-            hir::ConstValue::Struct { fields } => {
-                self.register_struct_decl(&constant.name, constant.sym, &fields)
+        match &constant.value {
+            hir::ConstValue::Struct { .. } => {
+                self.register_struct_const_decl(&constant.name, constant.sym)
             }
-            hir::ConstValue::Enum { ty, members } => {
-                self.register_enum_decl(&constant.name, constant.sym, &members)
+            hir::ConstValue::Enum { members, .. } => {
+                self.register_enum_const_decl(&constant.name, constant.sym, &members)
             }
-            // Note: we're skipping type alias analysis before middle pass
-            hir::ConstValue::Type(ty) => Ok(()),
 
-            // Note: we're skipping procedures and values for now cuz we need
-            // type information about structs before typechecking procedures.
-            //
-            // Procedures will be typechecked in 2 stages:
-            // 1) Collect signatures
-            // 2) Typecheck bodies
-            //
+            // Todo: move type aliases registration into separate pass
+            // cuz this way limits us to use type alias with types that are registered above
+            hir::ConstValue::Type(ty) => self.register_type_const_decl(constant.sym, &ty),
+
+            // Note: we're skipping procedures, types and values because
+            // we need to register types before
             hir::ConstValue::Proc { .. }
             | hir::ConstValue::ExternProc { .. }
             | hir::ConstValue::Value(_) => Ok(()),
         }
     }
 
-    fn mid_check_struct_decl(
+    fn infer_struct_const_decl(
         &mut self,
         sym: SymbolId,
         fields: &[hir::StructField],
     ) -> Result<(), TypeCheckError> {
         let type_id = self
             .symbol_types
-            .get(sym)
-            .expect("bug: no type found for struct symbol that passed early check");
+            .get(&sym)
+            .expect("bug: no type found for registered struct constant");
         let struct_id = match self.type_table.get_type(*type_id) {
-            Type::Comptime(meta_id) => match self.type_table.get_meta(*meta_id) {
-                Meta::Struct(s) => s,
-                _ => panic!("bug: invalid meta id for struct that passed early check"),
-            },
-            _ => panic!("bug: invalid meta type for struct that passed early check"),
+            Type::Comptime(Comptime::Struct(id)) => *id,
+            _ => panic!("bug: invalid comptime type for registered struct constant"),
         };
 
-        let struct_ = self.type_table.get_struct_mut(*struct_id);
-        struct_.fields = fields
+        let fields = fields
             .iter()
             .map(|f| {
                 Ok(StructField {
                     name: f.name.to_owned(),
-                    ty: self.infer_type_hint(f.hint)?,
+                    ty: self.infer_type_hint(&f.hint)?,
                 })
             })
             .collect::<Result<Vec<_>, TypeCheckError>>()?;
 
+        let struct_ = self.type_table.get_struct_mut(struct_id);
+        struct_.fields = fields;
+
         Ok(())
     }
 
-    fn mid_check_enum_decl(
+    fn infer_enum_const_decl(
         &mut self,
-        name: &str,
         sym: SymbolId,
-        ty: Option<hir::TypeHint>,
-        members: &[hir::EnumMember],
+        ty: &Option<hir::TypeHint>,
     ) -> Result<(), TypeCheckError> {
         if let Some(ty) = ty {
-            self.infer_type_hint(ty)?;
-        }
+            let type_id = self
+                .symbol_types
+                .get(&sym)
+                .expect("bug: no type found for registered enum constant");
+            let enum_id = match self.type_table.get_type(*type_id) {
+                Type::Comptime(Comptime::Enum(id)) => *id,
+                _ => panic!("bug: invalid comptime type for registered enum constant"),
+            };
 
-        let type_id = self
-            .symbol_types
-            .get(sym)
-            .expect("bug: no type found for enum symbol that passed early check");
-        let enum_id = match self.type_table.get_type(*type_id) {
-            Type::Comptime(meta_id) => match self.type_table.get_meta(*meta_id) {
-                Meta::Enum(e) => e,
-                _ => panic!("bug: invalid meta id for enum that passed early check"),
-            },
-            _ => panic!("bug: invalid meta type for enum that passed early check"),
-        };
+            let ty = self.infer_type_hint(&ty)?;
 
-        for member in members {
-            self.symbol_types.insert(
-                member.sym,
-                self.type_table.intern_type(Type::Enum(*enum_id)),
-            );
+            let enum_ = self.type_table.get_enum_mut(enum_id);
+            enum_.ty = ty;
         }
 
         Ok(())
     }
 
-    fn mid_check_type_decl(
+    fn infer_proc_const_decl(
         &mut self,
         sym: SymbolId,
-        ty: hir::TypeHint,
+        params: &[hir::ProcParam],
+        result: &Option<hir::TypeHint>,
     ) -> Result<(), TypeCheckError> {
-        let ty = self.infer_type_hint(ty)?;
-        self.symbol_types.insert(sym, ty);
+        let params = params
+            .iter()
+            .map(|p| self.infer_type_hint(&p.hint))
+            .collect::<Result<Vec<_>, TypeCheckError>>()?;
+        let result = match result {
+            Some(result) => self.infer_type_hint(result)?,
+            None => self.type_table.void(),
+        };
+
+        self.symbol_types
+            .insert(sym, self.type_table.proc(params, result));
         Ok(())
     }
 
-    fn mid_check_const(&mut self, constant: &hir::ConstDecl) -> Result<(), TypeCheckError> {
-        match constant.value {
-            hir::ConstValue::Struct { fields } => self.mid_check_struct_decl(constant.sym, &fields),
-            hir::ConstValue::Enum { ty, members } => {
-                self.mid_check_enum_decl(&constant.name, constant.sym, ty, &members)
+    fn infer_extern_proc_const_decl(
+        &mut self,
+        sym: SymbolId,
+        params: &[hir::ProcParam],
+        result: &Option<hir::TypeHint>,
+    ) -> Result<(), TypeCheckError> {
+        let params = params
+            .iter()
+            .map(|p| self.infer_type_hint(&p.hint))
+            .collect::<Result<Vec<_>, TypeCheckError>>()?;
+        let result = match result {
+            Some(result) => self.infer_type_hint(result)?,
+            None => self.type_table.void(),
+        };
+
+        self.symbol_types
+            .insert(sym, self.type_table.proc(params, result));
+        Ok(())
+    }
+
+    fn infer_const_decl(&mut self, constant: &hir::ConstDecl) -> Result<(), TypeCheckError> {
+        match &constant.value {
+            hir::ConstValue::Struct { fields } => {
+                self.infer_struct_const_decl(constant.sym, &fields)
             }
-            hir::ConstValue::Type(ty) => self.mid_check_type_decl(constant.sym, ty),
+            hir::ConstValue::Enum { ty, .. } => self.infer_enum_const_decl(constant.sym, ty),
+            hir::ConstValue::Proc { params, result, .. } => {
+                self.infer_proc_const_decl(constant.sym, params, result)
+            }
+            hir::ConstValue::ExternProc { params, result, .. } => {
+                self.infer_extern_proc_const_decl(constant.sym, params, result)
+            }
+
+            // Note: we're skipping values because we need an information
+            // about procedure signatures and struct field types before
+            // typechecking value's body
+            hir::ConstValue::Value(_) => Ok(()),
+
+            // Note: types are ready before this pass
+            hir::ConstValue::Type(_) => Ok(()),
+        }
+    }
+
+    fn check_proc_const_decl(
+        &mut self,
+        sym: SymbolId,
+        params: Vec<hir::ProcParam>,
+        block: hir::Block,
+    ) -> Result<tir::ConstValue, TypeCheckError> {
+        let type_id = self
+            .symbol_types
+            .get(&sym)
+            .expect("bug: no type found for registered procedure");
+        let (param_tys, result_ty) = match self.type_table.get_type(*type_id) {
+            Type::Proc { params, result } => (params, result),
+            _ => panic!("bug: invalid type for registered procedure"),
+        };
+
+        self.with_function_ctxt(*result_ty, || {
+            Ok(tir::ConstValue::Proc {
+                params: params
+                    .into_iter()
+                    .zip(param_tys)
+                    .map(|(p, ty)| tir::ProcParam {
+                        span: p.span,
+                        name: p.name,
+                        sym,
+                        ty: *ty,
+                    })
+                    .collect(),
+                result: *result_ty,
+                block: self.check_block(*block),
+            })
+        })
+    }
+
+    fn check_value_const_decl(
+        &mut self,
+        sym: SymbolId,
+        expr: hir::Expr,
+    ) -> Result<tir::ConstValue, TypeCheckError> {
+        let type_id = self
+            .symbol_types
+            .get(&sym)
+            .expect("bug: no type found for registered value constant");
+    }
+
+    fn check_const_decl(
+        &mut self,
+        constant: hir::ConstDecl,
+    ) -> Result<tir::ConstValue, TypeCheckError> {
+        match constant.value {
             hir::ConstValue::Proc {
                 params,
                 result,
                 block,
-            } => todo!(),
-            hir::ConstValue::ExternProc {
-                name,
-                params,
-                result,
-            } => todo!(),
-            // We're skipping values because we need an information
-            // about procedure signatures and struct field types before
-            // typechecking value's body
+            } => self.check_proc_const_decl(constant.sym, params, block),
             hir::ConstValue::Value(expr) => todo!(),
+
+            // We're done with structs, enums, types and external procedures
+            hir::ConstValue::Struct { .. }
+            | hir::ConstValue::Enum { .. }
+            | hir::ConstValue::Type(_)
+            | hir::ConstValue::ExternProc { .. } => Ok(()),
         }
     }
 
@@ -1144,8 +1195,8 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         }
     }
 
-    fn infer_program(
-        &mut self,
+    fn check_program(
+        mut self,
         program: hir::Program,
         builtins: &ResolvedBuiltins,
     ) -> Result<tir::Program, TypeCheckError> {
@@ -1158,7 +1209,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         // 2) Register all constants
         for decl in &program.declarations {
             if let hir::DeclKind::Const(constant) = &decl.kind {
-                self.early_check_const_decl(constant);
+                self.register_const_decl(constant);
             }
         }
 
@@ -1169,8 +1220,13 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             }
         }
 
-        // 4) Typecheck procedure bodies
-        todo!();
+        // 4) Typecheck bodies
+        for decl in program.declarations {
+            match decl.kind {
+                hir::DeclKind::Const(constant) => self.check_const_decl(constant),
+                hir::DeclKind::Var(var_decl) => todo!(),
+            }
+        }
 
         Ok(tir::Program {
             declarations,

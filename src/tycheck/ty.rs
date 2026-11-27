@@ -156,6 +156,7 @@ impl Struct {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Enum {
     pub name: String,
+    pub ty: TypeId,
     pub members: Vec<SymbolId>,
 }
 
@@ -253,6 +254,10 @@ impl TypeTable {
         &self.enums[id.0 as usize]
     }
 
+    pub fn get_enum_mut(&mut self, id: EnumId) -> &mut Enum {
+        &mut self.enums[id.0 as usize]
+    }
+
     pub fn s8(&mut self) -> TypeId {
         self.intern_type(Type::S8)
     }
@@ -297,19 +302,28 @@ impl TypeTable {
         self.intern_type(Type::Never)
     }
 
-    pub fn array(&mut self, ty: TypeId, len: usize) -> TypeId {
-        self.intern_type(Type::Array { ty, len })
-    }
-
-    pub fn slice(&mut self, ty: TypeId) -> TypeId {
-        self.intern_type(Type::Slice(ty))
-    }
-
     pub fn ptr(&mut self, ty: TypeId) -> TypeId {
         self.intern_type(Type::Ptr(ty))
     }
 
     pub fn proc(&mut self, params: Vec<TypeId>, result: TypeId) -> TypeId {
         self.intern_type(Type::Proc { params, result })
+    }
+
+    pub fn tuple(&mut self, tys: Vec<TypeId>) -> TypeId {
+        self.intern_type(Type::Tuple(tys))
+    }
+
+    pub fn slice(&mut self, ty: TypeId) -> TypeId {
+        self.intern_type(Type::Slice(ty))
+    }
+
+    pub fn array(&mut self, ty: TypeId, len: usize) -> TypeId {
+        self.intern_type(Type::Array { ty, len })
+    }
+
+    pub fn string(&mut self) -> TypeId {
+        let u8 = self.u8();
+        self.slice(u8)
     }
 }
