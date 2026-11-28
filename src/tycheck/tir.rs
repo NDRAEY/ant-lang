@@ -172,19 +172,8 @@ pub enum ConstValue {
         params: Vec<ProcParam>,
         result: TypeId,
     },
-    Type(TypeId),
     Value(Expr),
 }
-
-impl ConstValue {
-    pub(crate) fn has_closing_brace(&self) -> bool {
-        match self {
-            ConstValue::Struct { .. } | ConstValue::Enum { .. } | ConstValue::Proc { .. } => true,
-            ConstValue::ExternProc { .. } | ConstValue::Type(_) | ConstValue::Value(_) => false,
-        }
-    }
-}
-
 #[derive(Clone, Debug)]
 pub struct ConstDecl {
     pub sym: SymbolId,
@@ -210,15 +199,6 @@ pub struct Decl {
     pub span: Span,
     pub kind: DeclKind,
     pub init: DeclInit,
-}
-
-impl Decl {
-    pub(crate) fn requires_semi(&self) -> bool {
-        match &self.kind {
-            DeclKind::Const(decl) => !decl.value.has_closing_brace(),
-            DeclKind::Var(_) => true,
-        }
-    }
 }
 
 #[derive(Clone, Debug)]

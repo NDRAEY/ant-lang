@@ -1347,17 +1347,6 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         Ok(())
     }
 
-    fn register_type_const_decl(
-        &mut self,
-        sym: SymbolId,
-        ty: &hir::TypeHint,
-    ) -> Result<(), TypeCheckError> {
-        let ty = self.infer_type_hint(ty)?;
-        self.symbol_types.insert(sym, ty);
-
-        Ok(())
-    }
-
     fn register_const_decl(
         &mut self,
         span: Span,
@@ -1370,10 +1359,6 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             hir::ConstValue::Enum { members, .. } => {
                 self.register_enum_const_decl(&constant.name, span, constant.sym, &members)
             }
-
-            // Todo: move type aliases registration into separate pass
-            // cuz this way limits us to use type alias with types that are registered above
-            hir::ConstValue::Type(ty) => self.register_type_const_decl(constant.sym, &ty),
 
             // Note: we're skipping procedures, types and values because
             // we need to register types before
@@ -1495,9 +1480,6 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             // about procedure signatures and struct field types before
             // typechecking value's body
             hir::ConstValue::Value(_) => Ok(()),
-
-            // Note: types are ready before this pass
-            hir::ConstValue::Type(_) => Ok(()),
         }
     }
 
@@ -1679,7 +1661,48 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             hir::ConstValue::Value(expr) => {
                 self.check_value_const_decl(constant.sym, constant.hint, expr)
             }
-            hir::ConstValue::Type(_) => todo!(),
+        }
+    }
+
+    fn check_var_decl(
+        &mut self,
+        span: Span,
+        var: hir::VarDecl,
+    ) -> Result<tir::VarDecl, TypeCheckError> {
+        match var.value {
+            Some(value) => {
+                let expectation = match var.hint {
+                    Some(hint) => Some(Expectation {
+                        span: Some(hint.span),
+                        ty: self.infer_type_hint(&hint)?,
+                    }),
+                    None => None,
+                };
+                let value = self.infer_expr(value, expectation)?;
+
+                Ok(tir::VarDecl {
+                    sym: var.sym,
+                    ty: value.ty,
+                    value: Some(value),
+                })
+            }
+            None => {
+                let ty = match var.hint {
+                    Some(hint) => self.infer_type_hint(&hint)?,
+                    None => {
+                        return Err(TypeCheckError::TypeHintNeeded {
+                            src: self.named_source(span.file),
+                            span: span.span,
+                        });
+                    }
+                };
+
+                Ok(tir::VarDecl {
+                    sym: var.sym,
+                    ty,
+                    value: None,
+                })
+            }
         }
     }
 
@@ -1690,7 +1713,11 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 kind: tir::DeclKind::Const(self.check_const_decl(decl.span, constant)?),
                 init: decl.init,
             }),
-            hir::DeclKind::Var(_) => todo!(),
+            hir::DeclKind::Var(var) => Ok(tir::Decl {
+                span: decl.span,
+                kind: tir::DeclKind::Var(self.check_var_decl(decl.span, var)?),
+                init: decl.init,
+            }),
         }
     }
 

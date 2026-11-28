@@ -255,7 +255,6 @@ pub enum ConstValue {
         params: Vec<ProcParam>,
         result: Option<TypeHint>,
     },
-    Type(TypeHint),
     Value(Expr),
 }
 
@@ -263,7 +262,7 @@ impl ConstValue {
     pub(crate) fn has_closing_brace(&self) -> bool {
         match self {
             ConstValue::Struct { .. } | ConstValue::Enum { .. } | ConstValue::Proc { .. } => true,
-            ConstValue::ExternProc { .. } | ConstValue::Type(_) | ConstValue::Value(_) => false,
+            ConstValue::ExternProc { .. } | ConstValue::Value(_) => false,
         }
     }
 }

@@ -199,7 +199,6 @@ pub enum ConstValue {
         params: Vec<ProcParam>,
         result: Option<TypeHint>,
     },
-    Type(TypeHint),
     Value(Expr),
 }
 

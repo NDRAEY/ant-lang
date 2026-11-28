@@ -676,7 +676,6 @@ impl<'a> Resolver<'a> {
                 params,
                 result,
             } => self.resolve_extern_proc_const_value(name, params, result)?,
-            ast::ConstValue::Type(ty) => hir::ConstValue::Type(self.resolve_type_hint(ty)?),
             ast::ConstValue::Value(expr) => hir::ConstValue::Value(self.resolve_expr(expr)?),
         };
 
