@@ -36,6 +36,7 @@ impl Expectation {
 pub type TypeCheckResult<T> = Result<T, TypeCheckError>;
 
 pub struct TypeCheckFnCtxt {
+    span: Span,
     return_type: TypeId,
 }
 
@@ -66,8 +67,9 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         self.function_ctxts.last()
     }
 
-    fn push_function_ctxt(&mut self, return_type: TypeId) {
-        self.function_ctxts.push(TypeCheckFnCtxt { return_type });
+    fn push_function_ctxt(&mut self, span: Span, return_type: TypeId) {
+        self.function_ctxts
+            .push(TypeCheckFnCtxt { span, return_type });
     }
 
     fn pop_function_ctxt(&mut self) {
@@ -142,6 +144,29 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         }
     }
 
+    fn types_mismatch_ids_without_expected_span(
+        &self,
+        expected: TypeId,
+        got: TypeId,
+        got_span: Span,
+    ) -> TypeCheckError {
+        let expected_ty = self
+            .type_table
+            .get_type(expected)
+            .to_string(&self.type_table);
+        let got_ty = self.type_table.get_type(got).to_string(&self.type_table);
+
+        TypeCheckError::TypesMissmatch {
+            expected: expected_ty.clone(),
+            got: got_ty.clone(),
+            markers: vec![Marker::ThisType {
+                ty: got_ty,
+                src: self.named_source(got_span.file),
+                span: got_span.span,
+            }],
+        }
+    }
+
     fn types_mismatch_str<S: AsRef<str>>(
         &self,
         expected: S,
@@ -178,6 +203,19 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             Ok(())
         } else {
             Err(self.types_mismatch_ids(expected, got, expected_span, got_span))
+        }
+    }
+
+    fn types_equal_without_expected_span(
+        &mut self,
+        expected: TypeId,
+        got: TypeId,
+        got_span: Span,
+    ) -> TypeCheckResult<()> {
+        if self.type_table.eq(expected, got) {
+            Ok(())
+        } else {
+            Err(self.types_mismatch_ids_without_expected_span(expected, got, got_span))
         }
     }
 
@@ -425,13 +463,28 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     fn infer_tuple_with_expectation(
         &mut self,
         span: Span,
-        vec: ThinVec<hir::Expr>,
+        elements: ThinVec<hir::Expr>,
         expectation: Expectation,
     ) -> Result<tir::Expr, TypeCheckError> {
-        let elements = vec
-            .into_iter()
-            .map(|e| self.infer_expr(e, None))
-            .collect::<Result<ThinVec<_>, TypeCheckError>>()?;
+        let expected_element_tys = match self.type_table.get_type(expectation.ty) {
+            Type::Tuple(tys) => Some(tys.clone()),
+            // Note: type missmatch is handled below
+            _ => None,
+        };
+        let elements = match expected_element_tys {
+            Some(expected) if expected.len() == elements.len() => elements
+                .into_iter()
+                .zip(expected)
+                .map(|(expr, expected)| {
+                    self.infer_expr(expr, Some(Expectation { span, ty: expected }))
+                })
+                .collect::<Result<ThinVec<_>, TypeCheckError>>()?,
+            _ => elements
+                .into_iter()
+                .map(|expr| self.infer_expr(expr, None))
+                .collect::<Result<ThinVec<_>, TypeCheckError>>()?,
+        };
+
         let ty = self
             .type_table
             .tuple(elements.iter().map(|e| e.ty).collect());
@@ -947,6 +1000,8 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         }
     }
 
+    // Note: that function doesn't handle cast safety,
+    // it will be handled during MIR generation
     fn check_assign_stmt(
         &mut self,
         target: hir::Expr,
@@ -962,7 +1017,99 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             }),
         )?;
 
+        self.types_equal(target.ty, value.ty, target.span, value.span)?;
+
         Ok(tir::StmtKind::Assign { target, op, value })
+    }
+
+    fn check_if_stmt(
+        &mut self,
+        condition: hir::Expr,
+        then: hir::Block,
+        else_: Option<Box<hir::Stmt>>,
+    ) -> Result<tir::StmtKind, TypeCheckError> {
+        let condition = self.infer_expr(condition, None)?;
+
+        let bool = self.type_table.bool();
+        self.types_equal_without_expected_span(bool, condition.ty, condition.span);
+
+        let then = self.check_block(then)?;
+        let else_ = match else_ {
+            Some(stmt) => Some(Box::new(self.check_stmt(*stmt)?)),
+            None => None,
+        };
+
+        Ok(tir::StmtKind::If {
+            condition,
+            then,
+            else_,
+        })
+    }
+
+    fn check_while_stmt(
+        &mut self,
+        condition: hir::Expr,
+        block: hir::Block,
+    ) -> Result<tir::StmtKind, TypeCheckError> {
+        let condition = self.infer_expr(condition, None)?;
+
+        let bool = self.type_table.bool();
+        self.types_equal_without_expected_span(bool, condition.ty, condition.span);
+
+        let block = self.check_block(block)?;
+
+        Ok(tir::StmtKind::While { condition, block })
+    }
+
+    fn check_for_stmt(
+        &mut self,
+        init: Box<hir::Stmt>,
+        condition: hir::Expr,
+        step: Box<hir::Stmt>,
+        block: hir::Block,
+    ) -> Result<tir::StmtKind, TypeCheckError> {
+        let init = Box::new(self.check_stmt(*init)?);
+        let condition = self.infer_expr(condition, None)?;
+        let step = Box::new(self.check_stmt(*step)?);
+
+        let bool = self.type_table.bool();
+        self.types_equal_without_expected_span(bool, condition.ty, condition.span)?;
+
+        let block = self.check_block(block)?;
+
+        Ok(tir::StmtKind::For {
+            init,
+            condition,
+            step,
+            block,
+        })
+    }
+
+    fn check_return_stmt(
+        &mut self,
+        value: Option<hir::Expr>,
+    ) -> Result<tir::StmtKind, TypeCheckError> {
+        match value {
+            Some(value) => {
+                let fn_ctxt = self
+                    .function_ctxt()
+                    .expect("bug: return outside function context");
+
+                let expected = fn_ctxt.return_type;
+                let expected_span = fn_ctxt.span;
+
+                let value = self.infer_expr(
+                    value,
+                    Some(Expectation {
+                        span: expected_span,
+                        ty: expected,
+                    }),
+                )?;
+
+                Ok(tir::StmtKind::Return(Some(value)))
+            }
+            None => Ok(tir::StmtKind::Return(None)),
+        }
     }
 
     fn check_stmt(&mut self, stmt: hir::Stmt) -> Result<tir::Stmt, TypeCheckError> {
@@ -970,21 +1117,25 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             span: stmt.span,
             kind: match stmt.kind {
                 hir::StmtKind::Decl(decl) => tir::StmtKind::Decl(self.check_decl(decl)?),
-                hir::StmtKind::Assign { target, op, value } => todo!(),
+                hir::StmtKind::Assign { target, op, value } => {
+                    self.check_assign_stmt(target, op, value)?
+                }
                 hir::StmtKind::If {
                     condition,
                     then,
                     else_,
-                } => todo!(),
-                hir::StmtKind::While { condition, block } => todo!(),
+                } => self.check_if_stmt(condition, then, else_)?,
+                hir::StmtKind::While { condition, block } => {
+                    self.check_while_stmt(condition, block)?
+                }
                 hir::StmtKind::For {
                     init,
                     condition,
                     step,
                     block,
-                } => todo!(),
-                hir::StmtKind::Block(block) => todo!(),
-                hir::StmtKind::Return(expr) => todo!(),
+                } => self.check_for_stmt(init, condition, step, block)?,
+                hir::StmtKind::Block(block) => tir::StmtKind::Block(self.check_block(block)?),
+                hir::StmtKind::Return(expr) => self.check_return_stmt(expr)?,
                 hir::StmtKind::Defer(defer_kind) => todo!(),
                 hir::StmtKind::Break => todo!(),
                 hir::StmtKind::Continue => todo!(),
@@ -1320,6 +1471,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
     fn check_proc_const_decl(
         &mut self,
+        span: Span,
         sym: SymbolId,
         params: Vec<hir::ProcParam>,
         block: hir::Block,
@@ -1333,7 +1485,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             _ => panic!("bug: invalid type for registered procedure"),
         };
 
-        self.push_function_ctxt(result_ty);
+        self.push_function_ctxt(span, result_ty);
         let decl = tir::ConstDecl {
             sym,
             ty: type_id,
@@ -1397,6 +1549,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
     fn check_const_decl(
         &mut self,
+        span: Span,
         constant: hir::ConstDecl,
     ) -> Result<tir::ConstDecl, TypeCheckError> {
         match constant.value {
@@ -1408,7 +1561,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             }
             hir::ConstValue::ExternProc { .. } => todo!(),
             hir::ConstValue::Proc { params, block, .. } => {
-                self.check_proc_const_decl(constant.sym, params, block)
+                self.check_proc_const_decl(span, constant.sym, params, block)
             }
             hir::ConstValue::Value(expr) => {
                 self.check_value_const_decl(constant.sym, constant.hint, expr)
@@ -1421,7 +1574,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         match decl.kind {
             hir::DeclKind::Const(constant) => Ok(tir::Decl {
                 span: decl.span,
-                kind: tir::DeclKind::Const(self.check_const_decl(constant)?),
+                kind: tir::DeclKind::Const(self.check_const_decl(decl.span, constant)?),
                 init: decl.init,
             }),
             hir::DeclKind::Var(_) => todo!(),
