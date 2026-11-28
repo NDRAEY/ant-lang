@@ -5,9 +5,10 @@ use thiserror::Error;
 #[derive(Error, Diagnostic, Debug)]
 pub enum Marker {
     #[error("this type is `{ty}`")]
-    #[diagnostic(code(tycheck::types_missmatch))]
+    #[diagnostic(severity(advice))]
     ThisType {
         ty: String,
+        #[source_code]
         src: Arc<NamedSource<String>>,
         #[label()]
         span: SourceSpan,
@@ -16,13 +17,23 @@ pub enum Marker {
 
 #[derive(Error, Diagnostic, Debug)]
 pub enum TypeCheckError {
-    #[error("expected `{expected}` type, got `{got}` type")]
+    #[error("expected `{expected}` type, but got `{got}` type")]
     #[diagnostic(code(tycheck::types_missmatch))]
     TypesMissmatch {
         expected: String,
         got: String,
         #[related]
         markers: Vec<Marker>,
+    },
+    #[error("expected `{expected}` args, but got `{got}` args")]
+    #[diagnostic(code(tycheck::arity_missmatch))]
+    ArityMissmatch {
+        expected: usize,
+        got: usize,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("arity missmatch here")]
+        span: SourceSpan,
     },
     #[error("found amigious type. type hint is needed")]
     #[diagnostic(code(tycheck::type_hint_needed))]
@@ -38,6 +49,14 @@ pub enum TypeCheckError {
         #[source_code]
         src: Arc<NamedSource<String>>,
         #[label("this type is unknown")]
+        span: SourceSpan,
+    },
+    #[error("this symbol is not a type")]
+    #[diagnostic(code(tycheck::not_a_type))]
+    NotAType {
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this symbol is not a type")]
         span: SourceSpan,
     },
     #[error("invalid binary operation with type `{ty}`")]

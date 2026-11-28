@@ -159,7 +159,7 @@ pub enum ConstValue {
         fields: Vec<StructField>,
     },
     Enum {
-        ty: Option<TypeId>,
+        repr: TypeId,
         members: Vec<EnumMember>,
     },
     Proc {

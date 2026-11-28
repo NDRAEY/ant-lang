@@ -958,7 +958,7 @@ impl<'a, 'b> Parser<'a, 'b> {
     fn enum_value(&mut self) -> ParseResult<ConstValue> {
         self.bump()?;
 
-        let ty = if self.check(TokenKind::Lbrace) {
+        let repr = if self.check(TokenKind::Lbrace) {
             None
         } else {
             Some(self.type_hint()?)
@@ -985,7 +985,7 @@ impl<'a, 'b> Parser<'a, 'b> {
             },
         )?;
 
-        Ok(ConstValue::Enum { ty, members })
+        Ok(ConstValue::Enum { repr, members })
     }
 
     fn proc_value(&mut self) -> ParseResult<ConstValue> {

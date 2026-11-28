@@ -1,11 +1,9 @@
-use std::io;
-
 use crate::{
-    lex::{errors::LexError, token},
-    parse::errors::ParseError,
-    resolve::errors::ResolveError,
+    lex::errors::LexError, parse::errors::ParseError, resolve::errors::ResolveError,
+    tycheck::errors::TypeCheckError,
 };
 use miette::Diagnostic;
+use std::io;
 use thiserror::Error;
 
 /// Defines parsing error
@@ -20,6 +18,9 @@ pub enum CompileError {
     #[error(transparent)]
     #[diagnostic(transparent)]
     Resolve(#[from] ResolveError),
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    TypeCheck(#[from] TypeCheckError),
     #[error(transparent)]
     IO(#[from] io::Error),
 }

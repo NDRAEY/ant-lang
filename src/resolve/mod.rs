@@ -42,6 +42,8 @@ const BUILTINS: phf::Map<&'static str, Builtin> = phf_map! {
     "u16" => Builtin::U16,
     "u32" => Builtin::U32,
     "u64" => Builtin::U64,
+    "f32" => Builtin::F32,
+    "f64" => Builtin::F64,
     "bool" => Builtin::Bool,
     "void" => Builtin::Void,
 };
@@ -50,9 +52,9 @@ pub type ResolveResult<T> = Result<T, ResolveError>;
 pub type ResolvedBuiltins = HashMap<SymbolId, Builtin>;
 
 pub struct ResolveResults {
-    program: hir::Program,
-    builtins: ResolvedBuiltins,
-    symbol_table: SymbolTable,
+    pub program: hir::Program,
+    pub builtins: ResolvedBuiltins,
+    pub symbol_table: SymbolTable,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -576,11 +578,11 @@ impl<'a> Resolver<'a> {
 
     fn resolve_enum_const_value(
         &mut self,
-        ty: Option<ast::TypeHint>,
+        repr: Option<ast::TypeHint>,
         members: Vec<ast::EnumMember>,
     ) -> ResolveResult<hir::ConstValue> {
         Ok(hir::ConstValue::Enum {
-            ty: match ty {
+            repr: match repr {
                 Some(ty) => Some(self.resolve_type_hint(ty)?),
                 None => None,
             },
@@ -661,7 +663,9 @@ impl<'a> Resolver<'a> {
 
         let value = match const_decl.value {
             ast::ConstValue::Struct { fields } => self.resolve_struct_const_value(fields)?,
-            ast::ConstValue::Enum { ty, members } => self.resolve_enum_const_value(ty, members)?,
+            ast::ConstValue::Enum { repr, members } => {
+                self.resolve_enum_const_value(repr, members)?
+            }
             ast::ConstValue::Proc {
                 params,
                 result,

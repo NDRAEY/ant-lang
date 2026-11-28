@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use crate::resolve::symbol::SymbolId;
+use crate::{lex::span::Span, resolve::symbol::SymbolId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TypeId(u32);
@@ -117,17 +117,17 @@ impl Type {
                 Comptime::Primitive(primitive) => match primitive {
                     ComptimePrimitive::S8 => "@s8",
                     ComptimePrimitive::S16 => "@s16",
-                    ComptimePrimitive::S32 => todo!(),
-                    ComptimePrimitive::S64 => todo!(),
-                    ComptimePrimitive::U8 => todo!(),
-                    ComptimePrimitive::U16 => todo!(),
-                    ComptimePrimitive::U32 => todo!(),
-                    ComptimePrimitive::U64 => todo!(),
-                    ComptimePrimitive::F32 => todo!(),
-                    ComptimePrimitive::F64 => todo!(),
-                    ComptimePrimitive::Bool => todo!(),
-                    ComptimePrimitive::Void => todo!(),
-                    ComptimePrimitive::Never => todo!(),
+                    ComptimePrimitive::S32 => "@s32",
+                    ComptimePrimitive::S64 => "@s64",
+                    ComptimePrimitive::U8 => "@u8",
+                    ComptimePrimitive::U16 => "@u16",
+                    ComptimePrimitive::U32 => "@u32",
+                    ComptimePrimitive::U64 => "@u64",
+                    ComptimePrimitive::F32 => "@f32",
+                    ComptimePrimitive::F64 => "@f64",
+                    ComptimePrimitive::Bool => "@bool",
+                    ComptimePrimitive::Void => "@void",
+                    ComptimePrimitive::Never => "@never",
                 }
                 .to_owned(),
             },
@@ -138,12 +138,14 @@ impl Type {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StructField {
     pub name: String,
+    pub span: Span,
     pub ty: TypeId,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Struct {
     pub name: String,
+    pub span: Span,
     pub fields: Vec<StructField>,
 }
 
@@ -156,7 +158,8 @@ impl Struct {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Enum {
     pub name: String,
-    pub ty: TypeId,
+    pub span: Span,
+    pub repr: TypeId,
     pub members: Vec<SymbolId>,
 }
 
@@ -290,6 +293,14 @@ impl TypeTable {
         self.intern_type(Type::U64)
     }
 
+    pub fn f32(&mut self) -> TypeId {
+        self.intern_type(Type::F32)
+    }
+
+    pub fn f64(&mut self) -> TypeId {
+        self.intern_type(Type::F64)
+    }
+
     pub fn bool(&mut self) -> TypeId {
         self.intern_type(Type::Bool)
     }
@@ -325,5 +336,13 @@ impl TypeTable {
     pub fn string(&mut self) -> TypeId {
         let u8 = self.u8();
         self.slice(u8)
+    }
+
+    pub fn struct_(&mut self, id: StructId) -> TypeId {
+        self.intern_type(Type::Struct(id))
+    }
+
+    pub fn enum_(&mut self, id: EnumId) -> TypeId {
+        self.intern_type(Type::Enum(id))
     }
 }

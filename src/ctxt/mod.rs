@@ -8,11 +8,12 @@ use crate::{
     },
     lex::Lexer,
     parse::{Parser, ast},
-    resolve::{ResolveResults, Resolver, hir, symbol::SymbolTable},
+    resolve::{ResolveResults, Resolver},
+    tycheck::{TypeChecker, tir},
     util::NoHashMap,
 };
 use nohash_hasher::BuildNoHashHasher;
-use std::{fs, path::PathBuf};
+use std::{fs, path::PathBuf, time::Instant};
 
 /// Defines compilation's input data
 pub struct CompileInput {
@@ -53,27 +54,61 @@ impl CompileCtxt {
     }
 
     fn parse(&mut self, files: Vec<FileId>) -> Result<NoHashMap<FileId, ast::File>, CompileError> {
+        let time_before = Instant::now();
+        let mut lines_counter: u64 = 0;
         let mut result = NoHashMap::with_hasher(BuildNoHashHasher::new());
 
         for file_id in files {
             let source = self.source_map.get(file_id);
+            let lines_processed = source.inner().lines().count();
             let lexer = Lexer::new(&self, file_id, source.inner());
             let mut parser = Parser::new(&self, file_id, lexer)?;
+
+            lines_counter += lines_processed as u64;
             result.insert(file_id, parser.file(file_id)?);
         }
+
+        let time_elapsed = time_before.elapsed().as_secs_f64();
+        println!("Parsed {} lines in {}s", lines_counter, time_elapsed);
 
         Ok(result)
     }
 
     fn resolve(&mut self, files: Vec<ast::File>) -> Result<ResolveResults, CompileError> {
+        let time_before = Instant::now();
+        let files_amount = files.len();
+
         let resolver = Resolver::new(self);
-        Ok(resolver.resolve(files)?)
+        let result = resolver.resolve(files)?;
+
+        let time_elapsed = time_before.elapsed().as_secs_f64();
+        println!("Resolved {} files in {}s", files_amount, time_elapsed);
+
+        Ok(result)
     }
 
-    pub fn compile(&mut self) -> Result<(hir::Program, SymbolTable), CompileError> {
+    fn typecheck(&mut self, resolve_results: ResolveResults) -> Result<tir::Program, CompileError> {
+        let time_before = Instant::now();
+        let decls_amount = resolve_results.program.declarations.len();
+
+        let type_checker = TypeChecker::new(self, &resolve_results.builtins);
+        let result = type_checker.check_program(resolve_results.program)?;
+
+        let time_elapsed = time_before.elapsed().as_secs_f64();
+        println!(
+            "Typechecked {} declarations in {}s",
+            decls_amount, time_elapsed
+        );
+
+        Ok(result)
+    }
+
+    pub fn compile(&mut self) -> Result<(), CompileError> {
         let files = self.read()?;
         let ast = self.parse(files)?;
-        let resolve_results = self.resolve(ast.values().cloned().collect());
-        todo!()
+        let resolve_results = self.resolve(ast.values().cloned().collect())?;
+        let _ = self.typecheck(resolve_results)?;
+        // todo!()
+        Ok(())
     }
 }
