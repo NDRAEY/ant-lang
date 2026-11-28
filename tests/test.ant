@@ -1,4 +1,9 @@
-main :: || -> bool {
-    a :: 3;
-    return a;
+fib :: |n: u64| -> u64 {
+    if n <= 1 {
+        return n;
+    } else {
+        return fib(n - 1) + fib(n - 2);
+    }
 }
+
+fib35: f64: fib(35);

@@ -234,7 +234,7 @@ impl<'a, 'b> Parser<'a, 'b> {
                     )?;
 
                     expr = Expr {
-                        span,
+                        span: expr.span + span,
                         kind: ExprKind::Call {
                             value: Box::new(expr),
                             args,

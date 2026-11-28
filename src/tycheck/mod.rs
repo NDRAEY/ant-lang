@@ -23,12 +23,12 @@ use thin_vec::{ThinVec, thin_vec};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Expectation {
-    span: Span,
+    span: Option<Span>,
     ty: TypeId,
 }
 
 impl Expectation {
-    pub fn new(span: Span, ty: TypeId) -> Self {
+    pub fn new(span: Option<Span>, ty: TypeId) -> Self {
         Self { span, ty }
     }
 }
@@ -89,27 +89,34 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         &self,
         expected: &Type,
         got: &Type,
-        expected_span: Span,
-        got_span: Span,
+        expected_span: Option<Span>,
+        got_span: Option<Span>,
     ) -> TypeCheckError {
         let expected_ty = expected.to_string(&self.type_table);
         let got_ty = got.to_string(&self.type_table);
 
+        let mut markers = vec![];
+
+        if let Some(expected_span) = expected_span {
+            markers.push(Marker::ThisType {
+                ty: expected_ty.clone(),
+                src: self.named_source(expected_span.file),
+                span: expected_span.span,
+            })
+        }
+
+        if let Some(got_span) = got_span {
+            markers.push(Marker::ThisType {
+                ty: got_ty.clone(),
+                src: self.named_source(got_span.file),
+                span: got_span.span,
+            })
+        }
+
         TypeCheckError::TypesMissmatch {
             expected: expected_ty.clone(),
             got: got_ty.clone(),
-            markers: vec![
-                Marker::ThisType {
-                    ty: expected_ty,
-                    src: self.named_source(expected_span.file),
-                    span: expected_span.span,
-                },
-                Marker::ThisType {
-                    ty: got_ty,
-                    src: self.named_source(got_span.file),
-                    span: got_span.span,
-                },
-            ],
+            markers,
         }
     }
 
@@ -117,8 +124,8 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         &self,
         expected: TypeId,
         got: TypeId,
-        expected_span: Span,
-        got_span: Span,
+        expected_span: Option<Span>,
+        got_span: Option<Span>,
     ) -> TypeCheckError {
         let expected_ty = self
             .type_table
@@ -126,44 +133,28 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             .to_string(&self.type_table);
         let got_ty = self.type_table.get_type(got).to_string(&self.type_table);
 
-        TypeCheckError::TypesMissmatch {
-            expected: expected_ty.clone(),
-            got: got_ty.clone(),
-            markers: vec![
-                Marker::ThisType {
-                    ty: expected_ty,
-                    src: self.named_source(expected_span.file),
-                    span: expected_span.span,
-                },
-                Marker::ThisType {
-                    ty: got_ty,
-                    src: self.named_source(got_span.file),
-                    span: got_span.span,
-                },
-            ],
+        let mut markers = vec![];
+
+        if let Some(expected_span) = expected_span {
+            markers.push(Marker::ThisType {
+                ty: expected_ty.clone(),
+                src: self.named_source(expected_span.file),
+                span: expected_span.span,
+            })
         }
-    }
 
-    fn types_mismatch_ids_without_expected_span(
-        &self,
-        expected: TypeId,
-        got: TypeId,
-        got_span: Span,
-    ) -> TypeCheckError {
-        let expected_ty = self
-            .type_table
-            .get_type(expected)
-            .to_string(&self.type_table);
-        let got_ty = self.type_table.get_type(got).to_string(&self.type_table);
-
-        TypeCheckError::TypesMissmatch {
-            expected: expected_ty.clone(),
-            got: got_ty.clone(),
-            markers: vec![Marker::ThisType {
-                ty: got_ty,
+        if let Some(got_span) = got_span {
+            markers.push(Marker::ThisType {
+                ty: got_ty.clone(),
                 src: self.named_source(got_span.file),
                 span: got_span.span,
-            }],
+            })
+        }
+
+        TypeCheckError::TypesMissmatch {
+            expected: expected_ty,
+            got: got_ty,
+            markers,
         }
     }
 
@@ -171,24 +162,31 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         &self,
         expected: S,
         got: S,
-        expected_span: Span,
-        got_span: Span,
+        expected_span: Option<Span>,
+        got_span: Option<Span>,
     ) -> TypeCheckError {
+        let mut markers = vec![];
+
+        if let Some(expected_span) = expected_span {
+            markers.push(Marker::ThisType {
+                ty: expected.as_ref().to_owned(),
+                src: self.named_source(expected_span.file),
+                span: expected_span.span,
+            })
+        }
+
+        if let Some(got_span) = got_span {
+            markers.push(Marker::ThisType {
+                ty: got.as_ref().to_owned(),
+                src: self.named_source(got_span.file),
+                span: got_span.span,
+            })
+        }
+
         TypeCheckError::TypesMissmatch {
             expected: expected.as_ref().to_owned(),
             got: got.as_ref().to_owned(),
-            markers: vec![
-                Marker::ThisType {
-                    ty: expected.as_ref().to_owned(),
-                    src: self.named_source(expected_span.file),
-                    span: expected_span.span,
-                },
-                Marker::ThisType {
-                    ty: got.as_ref().to_owned(),
-                    src: self.named_source(got_span.file),
-                    span: got_span.span,
-                },
-            ],
+            markers,
         }
     }
 
@@ -196,26 +194,13 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         &mut self,
         expected: TypeId,
         got: TypeId,
-        expected_span: Span,
-        got_span: Span,
+        expected_span: Option<Span>,
+        got_span: Option<Span>,
     ) -> TypeCheckResult<()> {
         if self.type_table.eq(expected, got) {
             Ok(())
         } else {
             Err(self.types_mismatch_ids(expected, got, expected_span, got_span))
-        }
-    }
-
-    fn types_equal_without_expected_span(
-        &mut self,
-        expected: TypeId,
-        got: TypeId,
-        got_span: Span,
-    ) -> TypeCheckResult<()> {
-        if self.type_table.eq(expected, got) {
-            Ok(())
-        } else {
-            Err(self.types_mismatch_ids_without_expected_span(expected, got, got_span))
         }
     }
 
@@ -345,7 +330,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 expected.to_string(&self.type_table).as_str(),
                 "any int",
                 expectation.span,
-                span,
+                Some(span),
             )),
         }
     }
@@ -362,7 +347,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 expected.to_string(&self.type_table).as_str(),
                 "any float",
                 expectation.span,
-                span,
+                Some(span),
             )),
         }
     }
@@ -375,7 +360,9 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     ) -> Result<TypeId, TypeCheckError> {
         match self.type_table.get_type(expectation.ty) {
             Type::Bool => Ok(expectation.ty),
-            expected => Err(self.types_mismatch(expected, &Type::Bool, expectation.span, span)),
+            expected => {
+                Err(self.types_mismatch(expected, &Type::Bool, expectation.span, Some(span)))
+            }
         }
     }
 
@@ -389,11 +376,11 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 Ok(expectation.ty)
             } else {
                 let str = self.type_table.string();
-                Err(self.types_mismatch_ids(expectation.ty, str, expectation.span, span))
+                Err(self.types_mismatch_ids(expectation.ty, str, expectation.span, Some(span)))
             }
         } else {
             let str = self.type_table.string();
-            Err(self.types_mismatch_ids(expectation.ty, str, expectation.span, span))
+            Err(self.types_mismatch_ids(expectation.ty, str, expectation.span, Some(span)))
         }
     }
 
@@ -404,7 +391,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     ) -> Result<TypeId, TypeCheckError> {
         match self.type_table.get_type(expectation.ty) {
             Type::U8 => Ok(expectation.ty),
-            expected => Err(self.types_mismatch(expected, &Type::U8, expectation.span, span)),
+            expected => Err(self.types_mismatch(expected, &Type::U8, expectation.span, Some(span))),
         }
     }
 
@@ -419,7 +406,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 expected.to_string(&self.type_table).as_str(),
                 "any ptr",
                 expectation.span,
-                span,
+                Some(span),
             )),
         }
     }
@@ -476,7 +463,13 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 .into_iter()
                 .zip(expected)
                 .map(|(expr, expected)| {
-                    self.infer_expr(expr, Some(Expectation { span, ty: expected }))
+                    self.infer_expr(
+                        expr,
+                        Some(Expectation {
+                            span: Some(span),
+                            ty: expected,
+                        }),
+                    )
                 })
                 .collect::<Result<ThinVec<_>, TypeCheckError>>()?,
             _ => elements
@@ -489,7 +482,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             .type_table
             .tuple(elements.iter().map(|e| e.ty).collect());
 
-        self.types_equal(expectation.ty, ty, expectation.span, span)?;
+        self.types_equal(expectation.ty, ty, expectation.span, Some(span))?;
 
         Ok(tir::Expr {
             span,
@@ -543,7 +536,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         };
 
         for element in elements {
-            self.types_equal(first.ty, element.ty, first.span, element.span)?;
+            self.types_equal(first.ty, element.ty, Some(first.span), Some(element.span))?;
         }
 
         Ok(first.ty)
@@ -556,7 +549,10 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         expectation: Expectation,
     ) -> Result<tir::Expr, TypeCheckError> {
         let expected_element_ty = match self.type_table.get_type(expectation.ty) {
-            Type::Array { ty, .. } => Some(Expectation { span, ty: *ty }),
+            Type::Array { ty, .. } => Some(Expectation {
+                span: Some(span),
+                ty: *ty,
+            }),
             // Note: type missmatch will be handled below
             _ => None,
         };
@@ -571,7 +567,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
         let ty = self.type_table.array(element_ty, len);
 
-        self.types_equal(expectation.ty, ty, expectation.span, span)?;
+        self.types_equal(expectation.ty, ty, expectation.span, Some(span))?;
 
         Ok(tir::Expr {
             span,
@@ -632,7 +628,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     let expr = self.infer_expr(
                         field_initializer.value,
                         Some(Expectation {
-                            span: field.span,
+                            span: Some(field.span),
                             ty: field.ty,
                         }),
                     )?;
@@ -677,7 +673,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             let expr = self.infer_expr(
                 init,
                 Some(Expectation {
-                    span: field.span,
+                    span: Some(field.span),
                     ty: field.ty,
                 }),
             )?;
@@ -689,7 +685,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             });
         }
 
-        todo!()
+        Ok(result)
     }
 
     fn infer_struct_expr(
@@ -737,52 +733,28 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         expectation: Option<Expectation>,
     ) -> Result<tir::Expr, TypeCheckError> {
         let lhs = self.infer_expr(*lhs, expectation)?;
-        let rhs = self.infer_expr(*rhs, expectation)?;
+        let rhs = self.infer_expr(
+            *rhs,
+            Some(Expectation {
+                span: Some(lhs.span),
+                ty: lhs.ty,
+            }),
+        )?;
 
-        self.types_equal(lhs.ty, rhs.ty, lhs.span, rhs.span)?;
-
-        if !match op {
-            BinOp::Add
-            | BinOp::Sub
-            | BinOp::Mul
-            | BinOp::Div
-            | BinOp::Rem
-            | BinOp::Lt
-            | BinOp::Le
-            | BinOp::Gt
-            | BinOp::Ge => match self.type_table.get_type(lhs.ty) {
-                Type::S8
-                | Type::S16
-                | Type::S32
-                | Type::S64
-                | Type::U8
-                | Type::U16
-                | Type::U32
-                | Type::U64
-                | Type::F32
-                | Type::F64 => true,
-                _ => false,
-            },
-            BinOp::Band | BinOp::Bor | BinOp::Xor | BinOp::Shl | BinOp::Shr => {
-                match self.type_table.get_type(lhs.ty) {
-                    Type::S8
-                    | Type::S16
-                    | Type::S32
-                    | Type::S64
-                    | Type::U8
-                    | Type::U16
-                    | Type::U32
-                    | Type::U64 => true,
-                    _ => false,
-                }
+        let bool_ty = self.type_table.bool();
+        let lhs_ty = self.type_table.get_type(lhs.ty);
+        let (ty, valid) = match op {
+            BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem => {
+                (lhs.ty, lhs_ty.is_num())
             }
-            BinOp::And | BinOp::Or => match self.type_table.get_type(lhs.ty) {
-                Type::Bool => true,
-                _ => false,
-            },
-            BinOp::Eq => true,
-            BinOp::Ne => true,
-        } {
+            BinOp::Gt | BinOp::Ge | BinOp::Lt | BinOp::Le => (bool_ty, lhs_ty.is_num()),
+            BinOp::Shl | BinOp::Shr => (lhs.ty, lhs_ty.is_int()),
+            BinOp::Band | BinOp::Bor | BinOp::Xor => (bool_ty, lhs_ty.is_int()),
+            BinOp::And | BinOp::Or => (bool_ty, lhs_ty.is_bool()),
+            BinOp::Eq | BinOp::Ne => (self.type_table.bool(), true),
+        };
+
+        if !valid {
             return Err(TypeCheckError::InvalidBinOp {
                 ty: self.type_table.get_type(lhs.ty).to_string(&self.type_table),
                 src: self.named_source(span.file),
@@ -792,7 +764,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
         Ok(tir::Expr {
             span,
-            ty: lhs.ty,
+            ty,
             kind: tir::ExprKind::Bin {
                 lhs: Box::new(lhs),
                 rhs: Box::new(rhs),
@@ -810,47 +782,28 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     ) -> Result<tir::Expr, TypeCheckError> {
         let value = self.infer_expr(*value, expectation)?;
 
-        let ty = match op {
-            UnOp::Neg => match self.type_table.get_type(value.ty) {
-                Type::S8
-                | Type::S16
-                | Type::S32
-                | Type::S64
-                | Type::U8
-                | Type::U16
-                | Type::U32
-                | Type::U64
-                | Type::F32
-                | Type::F64 => value.ty,
-                other => {
-                    return Err(TypeCheckError::InvalidUnOp {
-                        ty: other.to_string(&self.type_table),
-                        src: self.named_source(span.file),
-                        span: span.span,
-                    });
+        let invalid_ty = self.type_table.invalid();
+        let value_ty = self.type_table.get_type(value.ty);
+
+        let (ty, valid) = match op {
+            UnOp::Neg => (value.ty, value_ty.is_num()),
+            UnOp::Not => (value.ty, value_ty.is_bool()),
+            UnOp::AddressOf => {
+                if let Type::Ptr(inner) = value_ty {
+                    (*inner, true)
+                } else {
+                    (invalid_ty, false)
                 }
-            },
-            UnOp::Not => match self.type_table.get_type(value.ty) {
-                Type::Bool => value.ty,
-                other => {
-                    return Err(TypeCheckError::InvalidUnOp {
-                        ty: other.to_string(&self.type_table),
-                        src: self.named_source(span.file),
-                        span: span.span,
-                    });
-                }
-            },
-            UnOp::AddressOf => match self.type_table.get_type(value.ty) {
-                Type::Ptr(inner) => *inner,
-                other => {
-                    return Err(TypeCheckError::InvalidUnOp {
-                        ty: other.to_string(&self.type_table),
-                        src: self.named_source(span.file),
-                        span: span.span,
-                    });
-                }
-            },
+            }
         };
+
+        if !valid {
+            return Err(TypeCheckError::InvalidUnOp {
+                ty: value_ty.to_string(&self.type_table),
+                src: self.named_source(span.file),
+                span: span.span,
+            });
+        }
 
         Ok(tir::Expr {
             span,
@@ -869,7 +822,13 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         ty: hir::TypeHint,
     ) -> Result<tir::Expr, TypeCheckError> {
         let ty = self.infer_type_hint(&ty)?;
-        let value = Box::new(self.infer_expr(*value, Some(Expectation { span, ty }))?);
+        let value = Box::new(self.infer_expr(
+            *value,
+            Some(Expectation {
+                span: Some(span),
+                ty,
+            }),
+        )?);
 
         Ok(tir::Expr {
             span,
@@ -887,11 +846,11 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let ty = *self
             .symbol_types
             .get(&sym)
-            .expect("bug: no id lit sym type");
+            .expect(&format!("bug: no sym type for id `{sym:?}`"));
 
         let ty = match expectation {
             Some(expectation) => {
-                self.types_equal(expectation.ty, ty, expectation.span, span)?;
+                self.types_equal(expectation.ty, ty, expectation.span, Some(span))?;
                 expectation.ty
             }
             None => ty,
@@ -954,6 +913,89 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         })
     }
 
+    fn infer_index_expr(
+        &mut self,
+        span: Span,
+        value: Box<hir::Expr>,
+        index: Box<hir::Expr>,
+    ) -> Result<tir::Expr, TypeCheckError> {
+        // Todo: introduce an array expectation here?
+        let value = self.infer_expr(*value, None)?;
+        let u64 = self.type_table.u64();
+        let index = self.infer_expr(
+            *index,
+            Some(Expectation {
+                span: None,
+                ty: u64,
+            }),
+        )?;
+
+        let ty = match self.type_table.get_type(value.ty) {
+            Type::Array { ty, .. } => *ty,
+            Type::Slice(ty) => *ty,
+            _ => {
+                return Err(TypeCheckError::InvalidIndex {
+                    got: self
+                        .type_table
+                        .get_type(value.ty)
+                        .to_string(&self.type_table),
+                    src: self.named_source(value.span.file),
+                    span: value.span.span,
+                });
+            }
+        };
+
+        Ok(tir::Expr {
+            span,
+            ty,
+            kind: tir::ExprKind::Index {
+                value: Box::new(value),
+                index: Box::new(index),
+            },
+        })
+    }
+
+    fn infer_call_expr(
+        &mut self,
+        span: Span,
+        value: Box<hir::Expr>,
+        args: ThinVec<hir::Expr>,
+    ) -> Result<tir::Expr, TypeCheckError> {
+        let value = self.infer_expr(*value, None)?;
+        let (params, result) = match self.type_table.get_type(value.ty) {
+            Type::Proc { params, result } => (params.clone(), *result),
+            _ => {
+                return Err(TypeCheckError::InvalidIndex {
+                    got: self
+                        .type_table
+                        .get_type(value.ty)
+                        .to_string(&self.type_table),
+                    src: self.named_source(value.span.file),
+                    span: value.span.span,
+                });
+            }
+        };
+
+        if params.len() != args.len() {
+            return Err(self.arity_missmatch(params.len(), args.len(), span));
+        }
+
+        let args = params
+            .iter()
+            .zip(args)
+            .map(|(p, a)| self.infer_expr(a, Some(Expectation { span: None, ty: *p })))
+            .collect::<Result<ThinVec<_>, TypeCheckError>>()?;
+
+        Ok(tir::Expr {
+            span,
+            ty: result,
+            kind: tir::ExprKind::Call {
+                value: Box::new(value),
+                args,
+            },
+        })
+    }
+
     fn infer_expr_inner(
         &mut self,
         expr: hir::Expr,
@@ -973,8 +1015,8 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             hir::ExprKind::Cast { value, ty } => self.infer_cast_expr(expr.span, value, ty),
             hir::ExprKind::Id(sym) => self.infer_id_expr(expr.span, sym, expectation),
             hir::ExprKind::Field { value, kind } => self.infer_field_expr(expr.span, value, kind),
-            hir::ExprKind::Index { value, index } => todo!(),
-            hir::ExprKind::Call { value, args } => todo!(),
+            hir::ExprKind::Index { value, index } => self.infer_index_expr(expr.span, value, index),
+            hir::ExprKind::Call { value, args } => self.infer_call_expr(expr.span, value, args),
             hir::ExprKind::SizeOf(hint) => todo!(),
             hir::ExprKind::Proc {
                 params,
@@ -993,7 +1035,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
         match expectation {
             Some(expectation) => {
-                self.types_equal(expectation.ty, expr.ty, expectation.span, expr.span)?;
+                self.types_equal(expectation.ty, expr.ty, expectation.span, Some(expr.span))?;
                 Ok(expr)
             }
             None => Ok(expr),
@@ -1012,12 +1054,12 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let value = self.infer_expr(
             value,
             Some(Expectation {
-                span: target.span,
+                span: Some(target.span),
                 ty: target.ty,
             }),
         )?;
 
-        self.types_equal(target.ty, value.ty, target.span, value.span)?;
+        self.types_equal(target.ty, value.ty, Some(target.span), Some(value.span))?;
 
         Ok(tir::StmtKind::Assign { target, op, value })
     }
@@ -1031,7 +1073,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let condition = self.infer_expr(condition, None)?;
 
         let bool = self.type_table.bool();
-        self.types_equal_without_expected_span(bool, condition.ty, condition.span)?;
+        self.types_equal(bool, condition.ty, None, Some(condition.span))?;
 
         let then = self.check_block(then)?;
         let else_ = match else_ {
@@ -1054,7 +1096,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let condition = self.infer_expr(condition, None)?;
 
         let bool = self.type_table.bool();
-        self.types_equal_without_expected_span(bool, condition.ty, condition.span);
+        self.types_equal(bool, condition.ty, None, Some(condition.span))?;
 
         let block = self.check_block(block)?;
 
@@ -1069,12 +1111,12 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         block: hir::Block,
     ) -> Result<tir::StmtKind, TypeCheckError> {
         let init = Box::new(self.check_stmt(*init)?);
+
         let condition = self.infer_expr(condition, None)?;
-        let step = Box::new(self.check_stmt(*step)?);
-
         let bool = self.type_table.bool();
-        self.types_equal_without_expected_span(bool, condition.ty, condition.span)?;
+        self.types_equal(bool, condition.ty, None, Some(condition.span))?;
 
+        let step = Box::new(self.check_stmt(*step)?);
         let block = self.check_block(block)?;
 
         Ok(tir::StmtKind::For {
@@ -1101,7 +1143,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 let value = self.infer_expr(
                     value,
                     Some(Expectation {
-                        span: expected_span,
+                        span: Some(expected_span),
                         ty: expected,
                     }),
                 )?;
@@ -1461,7 +1503,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                         Some(expr) => Some(self.infer_expr(
                             expr,
                             Some(Expectation {
-                                span: member.span,
+                                span: Some(member.span),
                                 ty: repr,
                             }),
                         )?),
@@ -1493,6 +1535,10 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             Type::Proc { params, result } => (params.clone(), result.clone()),
             _ => panic!("bug: invalid type for registered procedure"),
         };
+
+        for (param, param_ty) in params.iter().zip(&param_tys) {
+            self.symbol_types.insert(param.sym, *param_ty);
+        }
 
         self.push_function_ctxt(span, result_ty);
         let decl = tir::ConstDecl {
@@ -1531,7 +1577,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     let expr = self.infer_expr(
                         expr,
                         Some(Expectation {
-                            span: hint.span,
+                            span: Some(hint.span),
                             ty,
                         }),
                     )?;

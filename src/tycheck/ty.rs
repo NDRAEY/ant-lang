@@ -34,6 +34,7 @@ pub enum Type {
     Struct(StructId),
     Enum(EnumId),
     Comptime(Comptime),
+    INVALID,
 }
 
 impl PartialEq for Type {
@@ -131,7 +132,46 @@ impl Type {
                 }
                 .to_owned(),
             },
+            Type::INVALID => unreachable!(),
         }
+    }
+
+    pub fn is_int(&self) -> bool {
+        matches!(
+            self,
+            Type::S8
+                | Type::S16
+                | Type::S32
+                | Type::S64
+                | Type::U8
+                | Type::U16
+                | Type::U32
+                | Type::U64
+        )
+    }
+
+    pub fn is_float(&self) -> bool {
+        matches!(self, Type::F32 | Type::F64)
+    }
+
+    pub fn is_num(&self) -> bool {
+        matches!(
+            self,
+            Type::S8
+                | Type::S16
+                | Type::S32
+                | Type::S64
+                | Type::U8
+                | Type::U16
+                | Type::U32
+                | Type::U64
+                | Type::F32
+                | Type::F64
+        )
+    }
+
+    pub fn is_bool(&self) -> bool {
+        matches!(self, Type::Bool)
     }
 }
 
@@ -227,8 +267,13 @@ impl TypeTable {
     }
 
     pub fn intern_type(&mut self, ty: Type) -> TypeId {
-        self.types.push(ty);
-        TypeId(self.types.len() as u32 - 1)
+        match self.types.iter().position(|t| t == &ty) {
+            Some(id) => TypeId(id as u32),
+            None => {
+                self.types.push(ty);
+                TypeId(self.types.len() as u32 - 1)
+            }
+        }
     }
 
     pub fn get_type(&self, id: TypeId) -> &Type {
@@ -344,5 +389,9 @@ impl TypeTable {
 
     pub fn enum_(&mut self, id: EnumId) -> TypeId {
         self.intern_type(Type::Enum(id))
+    }
+
+    pub fn invalid(&mut self) -> TypeId {
+        self.intern_type(Type::INVALID)
     }
 }

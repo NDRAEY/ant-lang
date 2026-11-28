@@ -59,6 +59,24 @@ pub enum TypeCheckError {
         #[label("this symbol is not a type")]
         span: SourceSpan,
     },
+    #[error("value of type `{got}` couldn't be indexed")]
+    #[diagnostic(code(tycheck::invalid_index))]
+    InvalidIndex {
+        got: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this value couldn't be indexed")]
+        span: SourceSpan,
+    },
+    #[error("value of type `{got}` couldn't be called")]
+    #[diagnostic(code(tycheck::invalid_call))]
+    InvalidCall {
+        got: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this value couldn't be call")]
+        span: SourceSpan,
+    },
     #[error("invalid binary operation with type `{ty}`")]
     #[diagnostic(code(tycheck::invalid_binary_operation))]
     InvalidBinOp {
