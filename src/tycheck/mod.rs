@@ -1031,7 +1031,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let condition = self.infer_expr(condition, None)?;
 
         let bool = self.type_table.bool();
-        self.types_equal_without_expected_span(bool, condition.ty, condition.span);
+        self.types_equal_without_expected_span(bool, condition.ty, condition.span)?;
 
         let then = self.check_block(then)?;
         let else_ = match else_ {
@@ -1112,6 +1112,15 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         }
     }
 
+    fn check_defer_stmt(&mut self, kind: hir::DeferKind) -> Result<tir::StmtKind, TypeCheckError> {
+        Ok(tir::StmtKind::Defer(match kind {
+            hir::DeferKind::Single(stmt) => {
+                tir::DeferKind::Single(Box::new(self.check_stmt(*stmt)?))
+            }
+            hir::DeferKind::Block(block) => tir::DeferKind::Block(self.check_block(block)?),
+        }))
+    }
+
     fn check_stmt(&mut self, stmt: hir::Stmt) -> Result<tir::Stmt, TypeCheckError> {
         Ok(tir::Stmt {
             span: stmt.span,
@@ -1136,10 +1145,10 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 } => self.check_for_stmt(init, condition, step, block)?,
                 hir::StmtKind::Block(block) => tir::StmtKind::Block(self.check_block(block)?),
                 hir::StmtKind::Return(expr) => self.check_return_stmt(expr)?,
-                hir::StmtKind::Defer(defer_kind) => todo!(),
-                hir::StmtKind::Break => todo!(),
-                hir::StmtKind::Continue => todo!(),
-                hir::StmtKind::Expr(expr) => todo!(),
+                hir::StmtKind::Defer(kind) => self.check_defer_stmt(kind)?,
+                hir::StmtKind::Break => tir::StmtKind::Break,
+                hir::StmtKind::Continue => tir::StmtKind::Continue,
+                hir::StmtKind::Expr(expr) => tir::StmtKind::Expr(self.infer_expr(expr, None)?),
             },
         })
     }

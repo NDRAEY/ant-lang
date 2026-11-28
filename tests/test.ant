@@ -1,1 +1,4 @@
-B : (u8, u16, bool): .(123, 456, true, false);
+main :: || -> bool {
+    a :: 3;
+    return a;
+}
