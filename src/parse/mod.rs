@@ -242,12 +242,12 @@ impl<'a, 'b> Parser<'a, 'b> {
                     }
                 }
                 TokenKind::Lbracket => {
-                    let start = self.bump()?;
+                    self.bump()?;
                     let index = self.expr()?;
                     let end = self.expect(TokenKind::Rbracket)?;
 
                     expr = Expr {
-                        span: start.span + end.span,
+                        span: expr.span + end.span,
                         kind: ExprKind::Index {
                             value: Box::new(expr),
                             index: Box::new(index),

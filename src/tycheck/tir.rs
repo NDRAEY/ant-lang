@@ -14,6 +14,11 @@ pub struct StructFieldInit {
 }
 
 #[derive(Clone, Debug)]
+pub enum IntrinsicField {
+    Len,
+}
+
+#[derive(Clone, Debug)]
 pub enum ExprKind {
     Lit(Lit),
     Tuple(ThinVec<Expr>),
@@ -39,6 +44,10 @@ pub enum ExprKind {
     Field {
         value: Box<Expr>,
         kind: FieldAccess,
+    },
+    IntrinsicField {
+        value: Box<Expr>,
+        field: IntrinsicField,
     },
     Index {
         value: Box<Expr>,

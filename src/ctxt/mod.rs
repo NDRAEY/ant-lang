@@ -106,7 +106,7 @@ impl CompileCtxt {
     pub fn compile(&mut self) -> Result<(), CompileError> {
         let files = self.read()?;
         let ast = self.parse(files)?;
-        let resolve_results = self.resolve(ast.values().cloned().collect())?;
+        let resolve_results = self.resolve(ast.into_values().collect())?;
         let _ = self.typecheck(resolve_results)?;
         // todo!()
         Ok(())

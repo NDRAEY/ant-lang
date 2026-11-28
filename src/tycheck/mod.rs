@@ -9,6 +9,7 @@ use crate::{
     resolve::{Builtin, ResolvedBuiltins, hir, symbol::SymbolId},
     tycheck::{
         errors::{Marker, TypeCheckError},
+        tir::IntrinsicField,
         ty::{
             Comptime, ComptimePrimitive, Enum, Struct, StructField, StructId, Type, TypeId,
             TypeTable,
@@ -22,7 +23,7 @@ use std::sync::Arc;
 use thin_vec::{ThinVec, thin_vec};
 
 #[derive(Debug, Clone, Copy)]
-pub struct Expectation {
+struct Expectation {
     span: Option<Span>,
     ty: TypeId,
 }
@@ -733,13 +734,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         expectation: Option<Expectation>,
     ) -> Result<tir::Expr, TypeCheckError> {
         let lhs = self.infer_expr(*lhs, expectation)?;
-        let rhs = self.infer_expr(
-            *rhs,
-            Some(Expectation {
-                span: Some(lhs.span),
-                ty: lhs.ty,
-            }),
-        )?;
+        let rhs = self.infer_expr(*rhs, expectation)?;
 
         let bool_ty = self.type_table.bool();
         let lhs_ty = self.type_table.get_type(lhs.ty);
@@ -778,28 +773,19 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         span: Span,
         value: Box<hir::Expr>,
         op: UnOp,
-        expectation: Option<Expectation>,
     ) -> Result<tir::Expr, TypeCheckError> {
-        let value = self.infer_expr(*value, expectation)?;
-
-        let invalid_ty = self.type_table.invalid();
-        let value_ty = self.type_table.get_type(value.ty);
+        let value = self.infer_expr(*value, None)?;
+        let value_ty = self.type_table.get_type(value.ty).clone();
 
         let (ty, valid) = match op {
             UnOp::Neg => (value.ty, value_ty.is_num()),
             UnOp::Not => (value.ty, value_ty.is_bool()),
-            UnOp::AddressOf => {
-                if let Type::Ptr(inner) = value_ty {
-                    (*inner, true)
-                } else {
-                    (invalid_ty, false)
-                }
-            }
+            UnOp::AddressOf => (self.type_table.ptr(value.ty), true),
         };
 
         if !valid {
             return Err(TypeCheckError::InvalidUnOp {
-                ty: value_ty.to_string(&self.type_table),
+                ty: self.type_table.get_type(ty).to_string(&self.type_table),
                 src: self.named_source(span.file),
                 span: span.span,
             });
@@ -822,13 +808,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         ty: hir::TypeHint,
     ) -> Result<tir::Expr, TypeCheckError> {
         let ty = self.infer_type_hint(&ty)?;
-        let value = Box::new(self.infer_expr(
-            *value,
-            Some(Expectation {
-                span: Some(span),
-                ty,
-            }),
-        )?);
+        let value = Box::new(self.infer_expr(*value, None)?);
 
         Ok(tir::Expr {
             span,
@@ -863,27 +843,56 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         })
     }
 
-    fn infer_field_expr(
+    fn try_find_field_intrinsic_and_its_type<S: AsRef<str>>(
+        &mut self,
+        ty: &Type,
+        name: S,
+    ) -> Option<(IntrinsicField, TypeId)> {
+        match (ty, name.as_ref()) {
+            (Type::Array { .. }, "len") | (Type::Slice(_), "len") => {
+                Some(((IntrinsicField::Len), self.type_table.u64()))
+            }
+            _ => None,
+        }
+    }
+
+    fn infer_name_field_expr(
         &mut self,
         span: Span,
         value: Box<hir::Expr>,
-        kind: ast::FieldAccess,
+        field: String,
     ) -> Result<tir::Expr, TypeCheckError> {
-        let value = Box::new(self.infer_expr(*value, None)?);
-        let ty = match &kind {
-            ast::FieldAccess::Name(field) => match self.type_table.get_type(value.ty) {
-                Type::Struct(s) => match self.type_table.get_struct(*s).field(&field) {
-                    Some(field) => field.ty,
-                    None => {
-                        return Err(TypeCheckError::UnknownStructField {
-                            field: field.to_owned(),
-                            struct_: self.type_table.get_struct(*s).name.clone(),
-                            src: self.named_source(span.file),
-                            span: span.span,
-                        });
-                    }
-                },
-                other => {
+        let value = self.infer_expr(*value, None)?;
+
+        match self.type_table.get_type(value.ty).clone() {
+            Type::Struct(struct_id) => match self.type_table.get_struct(struct_id).field(&field) {
+                Some(field) => Ok(tir::Expr {
+                    span,
+                    kind: tir::ExprKind::Field {
+                        value: Box::new(value),
+                        kind: ast::FieldAccess::Name(field.name.clone()),
+                    },
+                    ty: field.ty,
+                }),
+                None => {
+                    return Err(TypeCheckError::UnknownStructField {
+                        field: field.to_owned(),
+                        struct_: self.type_table.get_struct(struct_id).name.clone(),
+                        src: self.named_source(span.file),
+                        span: span.span,
+                    });
+                }
+            },
+            other => match self.try_find_field_intrinsic_and_its_type(&other, field) {
+                Some((field, ty)) => Ok(tir::Expr {
+                    span,
+                    kind: tir::ExprKind::IntrinsicField {
+                        value: Box::new(value),
+                        field,
+                    },
+                    ty,
+                }),
+                None => {
                     return Err(TypeCheckError::NotAStructValue {
                         ty: other.to_string(&self.type_table),
                         src: self.named_source(span.file),
@@ -891,26 +900,48 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     });
                 }
             },
-            ast::FieldAccess::Deref => match self.type_table.get_type(value.ty) {
-                Type::Ptr(inner) => *inner,
-                _ => {
-                    return Err(TypeCheckError::InvalidDerefOp {
-                        ty: self
-                            .type_table
-                            .get_type(value.ty)
-                            .to_string(&self.type_table),
-                        src: self.named_source(span.file),
-                        span: span.span,
-                    });
-                }
-            },
-        };
+        }
+    }
 
-        Ok(tir::Expr {
-            ty,
-            span,
-            kind: tir::ExprKind::Field { value, kind },
-        })
+    fn infer_deref_field_expr(
+        &mut self,
+        span: Span,
+        value: Box<hir::Expr>,
+    ) -> Result<tir::Expr, TypeCheckError> {
+        let value = self.infer_expr(*value, None)?;
+
+        match self.type_table.get_type(value.ty) {
+            Type::Ptr(inner) => Ok(tir::Expr {
+                span,
+                kind: tir::ExprKind::Field {
+                    value: Box::new(value),
+                    kind: ast::FieldAccess::Deref,
+                },
+                ty: *inner,
+            }),
+            _ => {
+                return Err(TypeCheckError::InvalidDerefOp {
+                    ty: self
+                        .type_table
+                        .get_type(value.ty)
+                        .to_string(&self.type_table),
+                    src: self.named_source(span.file),
+                    span: span.span,
+                });
+            }
+        }
+    }
+
+    fn infer_field_expr(
+        &mut self,
+        span: Span,
+        value: Box<hir::Expr>,
+        kind: ast::FieldAccess,
+    ) -> Result<tir::Expr, TypeCheckError> {
+        match kind {
+            ast::FieldAccess::Name(field) => self.infer_name_field_expr(span, value, field),
+            ast::FieldAccess::Deref => self.infer_deref_field_expr(span, value),
+        }
     }
 
     fn infer_index_expr(
@@ -1067,9 +1098,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             hir::ExprKind::Bin { lhs, rhs, op } => {
                 self.infer_bin_expr(expr.span, lhs, rhs, op, expectation)
             }
-            hir::ExprKind::Un { value, op } => {
-                self.infer_un_expr(expr.span, value, op, expectation)
-            }
+            hir::ExprKind::Un { value, op } => self.infer_un_expr(expr.span, value, op),
             hir::ExprKind::Cast { value, ty } => self.infer_cast_expr(expr.span, value, ty),
             hir::ExprKind::Id(sym) => self.infer_id_expr(expr.span, sym, expectation),
             hir::ExprKind::Field { value, kind } => self.infer_field_expr(expr.span, value, kind),
@@ -1604,6 +1633,45 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         Ok(decl)
     }
 
+    fn check_extern_proc_const_decl(
+        &mut self,
+        sym: SymbolId,
+        name: String,
+        params: Vec<hir::ProcParam>,
+    ) -> Result<tir::ConstDecl, TypeCheckError> {
+        let type_id = *self
+            .symbol_types
+            .get(&sym)
+            .expect("bug: no type found for registered external procedure");
+        let (param_tys, result_ty) = match self.type_table.get_type(type_id) {
+            Type::Proc { params, result } => (params.clone(), result.clone()),
+            _ => panic!("bug: invalid type for registered external procedure"),
+        };
+
+        for (param, param_ty) in params.iter().zip(&param_tys) {
+            self.symbol_types.insert(param.sym, *param_ty);
+        }
+
+        Ok(tir::ConstDecl {
+            sym,
+            ty: type_id,
+            value: tir::ConstValue::ExternProc {
+                name,
+                params: params
+                    .into_iter()
+                    .zip(param_tys)
+                    .map(|(p, ty)| tir::ProcParam {
+                        span: p.span,
+                        name: p.name,
+                        sym,
+                        ty,
+                    })
+                    .collect(),
+                result: result_ty,
+            },
+        })
+    }
+
     fn check_value_const_decl(
         &mut self,
         sym: SymbolId,
@@ -1654,9 +1722,11 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             hir::ConstValue::Enum { members, .. } => {
                 self.check_enum_const_decl(constant.sym, members)
             }
-            hir::ConstValue::ExternProc { .. } => todo!(),
             hir::ConstValue::Proc { params, block, .. } => {
                 self.check_proc_const_decl(span, constant.sym, params, block)
+            }
+            hir::ConstValue::ExternProc { name, params, .. } => {
+                self.check_extern_proc_const_decl(constant.sym, name, params)
             }
             hir::ConstValue::Value(expr) => {
                 self.check_value_const_decl(constant.sym, constant.hint, expr)
@@ -1678,7 +1748,9 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     }),
                     None => None,
                 };
+
                 let value = self.infer_expr(value, expectation)?;
+                self.symbol_types.insert(var.sym, value.ty);
 
                 Ok(tir::VarDecl {
                     sym: var.sym,
