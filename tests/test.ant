@@ -5,5 +5,4 @@ fib :: |n: u64| -> u64 {
         return fib(n - 1) + fib(n - 2);
     }
 }
-
-fib35: f64: fib(35);
+a: u64: size_of(fib);

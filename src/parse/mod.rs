@@ -165,10 +165,10 @@ impl<'a, 'b> Parser<'a, 'b> {
             TokenKind::SizeOf => {
                 self.expect(TokenKind::Lparen)?;
                 let ty = self.type_hint()?;
-                self.expect(TokenKind::Rparen)?;
+                let end = self.expect(TokenKind::Rparen)?;
 
                 Ok(Expr {
-                    span: tok.span + ty.span,
+                    span: tok.span + end.span,
                     kind: ExprKind::SizeOf(ty),
                 })
             }

@@ -996,6 +996,64 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         })
     }
 
+    fn infer_sizeof_expr(
+        &mut self,
+        span: Span,
+        ty: hir::TypeHint,
+    ) -> Result<tir::Expr, TypeCheckError> {
+        let ty = self.infer_type_hint(&ty)?;
+
+        Ok(tir::Expr {
+            span,
+            ty: self.type_table.u64(),
+            kind: tir::ExprKind::SizeOf(ty),
+        })
+    }
+
+    fn infer_proc_expr(
+        &mut self,
+        span: Span,
+        params: Vec<hir::ProcParam>,
+        result: Option<hir::TypeHint>,
+        block: hir::Block,
+    ) -> Result<tir::Expr, TypeCheckError> {
+        let params = params
+            .into_iter()
+            .map(|p| {
+                Ok(tir::ProcParam {
+                    span,
+                    name: p.name,
+                    sym: p.sym,
+                    ty: self.infer_type_hint(&p.hint)?,
+                })
+            })
+            .collect::<Result<Vec<_>, TypeCheckError>>()?;
+        let result = match result {
+            Some(ty) => self.infer_type_hint(&ty)?,
+            None => self.type_table.void(),
+        };
+
+        let mut param_tys = vec![];
+        for param in &params {
+            self.symbol_types.insert(param.sym, param.ty);
+            param_tys.push(param.ty);
+        }
+
+        self.push_function_ctxt(span, result);
+        let block = self.check_block(block)?;
+        self.pop_function_ctxt();
+
+        Ok(tir::Expr {
+            span,
+            kind: tir::ExprKind::Proc {
+                params,
+                result,
+                block,
+            },
+            ty: self.type_table.proc(param_tys, result),
+        })
+    }
+
     fn infer_expr_inner(
         &mut self,
         expr: hir::Expr,
@@ -1017,12 +1075,12 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             hir::ExprKind::Field { value, kind } => self.infer_field_expr(expr.span, value, kind),
             hir::ExprKind::Index { value, index } => self.infer_index_expr(expr.span, value, index),
             hir::ExprKind::Call { value, args } => self.infer_call_expr(expr.span, value, args),
-            hir::ExprKind::SizeOf(hint) => todo!(),
+            hir::ExprKind::SizeOf(ty) => self.infer_sizeof_expr(expr.span, ty),
             hir::ExprKind::Proc {
                 params,
                 result,
                 block,
-            } => todo!(),
+            } => self.infer_proc_expr(expr.span, params, result, block),
         }
     }
 

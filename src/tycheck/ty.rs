@@ -173,6 +173,10 @@ impl Type {
     pub fn is_bool(&self) -> bool {
         matches!(self, Type::Bool)
     }
+
+    pub fn is_comptime(&self) -> bool {
+        matches!(self, Type::Comptime(_))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
