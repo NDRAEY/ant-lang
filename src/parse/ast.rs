@@ -26,11 +26,48 @@ pub enum BinOp {
     Ge,
 }
 
+impl BinOp {
+    pub fn is_arith(&self) -> bool {
+        matches!(
+            self,
+            BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem
+        )
+    }
+
+    pub fn is_bitwise(&self) -> bool {
+        matches!(
+            self,
+            BinOp::Band | BinOp::Bor | BinOp::Xor | BinOp::Shl | BinOp::Shr
+        )
+    }
+
+    pub fn is_compare(&self) -> bool {
+        matches!(
+            self,
+            BinOp::Eq | BinOp::Ne | BinOp::Gt | BinOp::Ge | BinOp::Lt | BinOp::Le
+        )
+    }
+
+    pub fn is_logical(&self) -> bool {
+        matches!(self, BinOp::And | BinOp::Or)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum UnOp {
     Neg,
     Not,
     AddressOf,
+}
+
+impl UnOp {
+    pub fn is_arith(&self) -> bool {
+        matches!(self, UnOp::Neg)
+    }
+
+    pub fn is_logical(&self) -> bool {
+        matches!(self, UnOp::Not)
+    }
 }
 
 #[derive(Clone, Debug)]

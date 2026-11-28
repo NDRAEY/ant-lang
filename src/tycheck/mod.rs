@@ -28,12 +28,6 @@ struct Expectation {
     ty: TypeId,
 }
 
-impl Expectation {
-    pub fn new(span: Option<Span>, ty: TypeId) -> Self {
-        Self { span, ty }
-    }
-}
-
 pub type TypeCheckResult<T> = Result<T, TypeCheckError>;
 
 pub struct TypeCheckFnCtxt {
@@ -721,7 +715,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         Ok(tir::Expr {
             span,
             kind: tir::ExprKind::Struct { ty, fields },
-            ty: struct_ty,
+            ty: self.type_table.struct_(struct_id),
         })
     }
 
@@ -733,6 +727,12 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         op: BinOp,
         expectation: Option<Expectation>,
     ) -> Result<tir::Expr, TypeCheckError> {
+        let expectation = if op.is_arith() | op.is_bitwise() {
+            expectation
+        } else {
+            None
+        };
+
         let lhs = self.infer_expr(*lhs, expectation)?;
         let rhs = self.infer_expr(*rhs, expectation)?;
 
@@ -744,7 +744,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             }
             BinOp::Gt | BinOp::Ge | BinOp::Lt | BinOp::Le => (bool_ty, lhs_ty.is_num()),
             BinOp::Shl | BinOp::Shr => (lhs.ty, lhs_ty.is_int()),
-            BinOp::Band | BinOp::Bor | BinOp::Xor => (bool_ty, lhs_ty.is_int()),
+            BinOp::Band | BinOp::Bor | BinOp::Xor => (lhs.ty, lhs_ty.is_int()),
             BinOp::And | BinOp::Or => (bool_ty, lhs_ty.is_bool()),
             BinOp::Eq | BinOp::Ne => (self.type_table.bool(), true),
         };
@@ -753,7 +753,8 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             return Err(TypeCheckError::InvalidBinOp {
                 ty: self.type_table.get_type(lhs.ty).to_string(&self.type_table),
                 src: self.named_source(span.file),
-                span: span.span,
+                first: lhs.span.span,
+                second: rhs.span.span,
             });
         }
 
@@ -773,8 +774,26 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         span: Span,
         value: Box<hir::Expr>,
         op: UnOp,
+        expectation: Option<Expectation>,
     ) -> Result<tir::Expr, TypeCheckError> {
-        let value = self.infer_expr(*value, None)?;
+        let value = if matches!(op, UnOp::AddressOf)
+            && let Some(expectation) = expectation
+        {
+            match self.type_table.get_type(expectation.ty) {
+                Type::Ptr(inner) => self.infer_expr(
+                    *value,
+                    Some(Expectation {
+                        span: expectation.span,
+                        ty: *inner,
+                    }),
+                )?,
+                // Note: type missmatch is handled below
+                _ => self.infer_expr(*value, None)?,
+            }
+        } else {
+            self.infer_expr(*value, None)?
+        };
+
         let value_ty = self.type_table.get_type(value.ty).clone();
 
         let (ty, valid) = match op {
@@ -817,24 +836,11 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         })
     }
 
-    fn infer_id_expr(
-        &mut self,
-        span: Span,
-        sym: SymbolId,
-        expectation: Option<Expectation>,
-    ) -> Result<tir::Expr, TypeCheckError> {
+    fn infer_id_expr(&mut self, span: Span, sym: SymbolId) -> Result<tir::Expr, TypeCheckError> {
         let ty = *self
             .symbol_types
             .get(&sym)
             .expect(&format!("bug: no sym type for id `{sym:?}`"));
-
-        let ty = match expectation {
-            Some(expectation) => {
-                self.types_equal(expectation.ty, ty, expectation.span, Some(span))?;
-                expectation.ty
-            }
-            None => ty,
-        };
 
         Ok(tir::Expr {
             span,
@@ -1098,9 +1104,11 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             hir::ExprKind::Bin { lhs, rhs, op } => {
                 self.infer_bin_expr(expr.span, lhs, rhs, op, expectation)
             }
-            hir::ExprKind::Un { value, op } => self.infer_un_expr(expr.span, value, op),
+            hir::ExprKind::Un { value, op } => {
+                self.infer_un_expr(expr.span, value, op, expectation)
+            }
             hir::ExprKind::Cast { value, ty } => self.infer_cast_expr(expr.span, value, ty),
-            hir::ExprKind::Id(sym) => self.infer_id_expr(expr.span, sym, expectation),
+            hir::ExprKind::Id(sym) => self.infer_id_expr(expr.span, sym),
             hir::ExprKind::Field { value, kind } => self.infer_field_expr(expr.span, value, kind),
             hir::ExprKind::Index { value, index } => self.infer_index_expr(expr.span, value, index),
             hir::ExprKind::Call { value, args } => self.infer_call_expr(expr.span, value, args),
@@ -1768,6 +1776,8 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                         });
                     }
                 };
+
+                self.symbol_types.insert(var.sym, ty);
 
                 Ok(tir::VarDecl {
                     sym: var.sym,
