@@ -776,24 +776,22 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         op: UnOp,
         expectation: Option<Expectation>,
     ) -> Result<tir::Expr, TypeCheckError> {
-        let value = if matches!(op, UnOp::AddressOf)
-            && let Some(expectation) = expectation
-        {
-            match self.type_table.get_type(expectation.ty) {
-                Type::Ptr(inner) => self.infer_expr(
-                    *value,
-                    Some(Expectation {
+        let value_expectation = match expectation {
+            Some(expectation) => match op {
+                UnOp::Neg | UnOp::Not => Some(expectation),
+                UnOp::AddressOf => match self.type_table.get_type(expectation.ty) {
+                    Type::Ptr(inner) => Some(Expectation {
                         span: expectation.span,
                         ty: *inner,
                     }),
-                )?,
-                // Note: type missmatch is handled below
-                _ => self.infer_expr(*value, None)?,
-            }
-        } else {
-            self.infer_expr(*value, None)?
+                    // Note: type missmatch is handled below
+                    _ => None,
+                },
+            },
+            None => None,
         };
 
+        let value = self.infer_expr(*value, value_expectation)?;
         let value_ty = self.type_table.get_type(value.ty).clone();
 
         let (ty, valid) = match op {
