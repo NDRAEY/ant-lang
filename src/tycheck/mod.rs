@@ -1451,10 +1451,18 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 _ => panic!("bug: invalid comptime type for registered enum constant"),
             };
 
-            let repr = self.infer_type_hint(&repr)?;
+            let repr_ty_id = self.infer_type_hint(&repr)?;
+            let repr_ty = self.type_table.get_type(repr_ty_id);
+            if !repr_ty.is_int() {
+                return Err(TypeCheckError::InvalidEnumRepr {
+                    ty: repr_ty.to_string(&self.type_table),
+                    src: self.named_source(repr.span.file),
+                    span: repr.span.span,
+                });
+            }
 
             let enum_ = self.type_table.get_enum_mut(enum_id);
-            enum_.repr = repr;
+            enum_.repr = repr_ty_id;
         }
 
         Ok(())

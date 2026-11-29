@@ -124,6 +124,15 @@ pub enum TypeCheckError {
         #[label("this field access is invalid")]
         span: SourceSpan,
     },
+    #[error("enum couldn't be represented as `{ty}`")]
+    #[diagnostic(code(tycheck::invalid_enum_repr))]
+    InvalidEnumRepr {
+        ty: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this representation is invalid")]
+        span: SourceSpan,
+    },
     #[error("`{len}` is wrong array len")]
     #[diagnostic(code(tycheck::invalid_array_length))]
     InvalidArrayLength {
