@@ -784,7 +784,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                         span: expectation.span,
                         ty: *inner,
                     }),
-                    // Note: type missmatch is handled below
+                    // Note: type missmatch is handled in `infer_expr_inner`
                     _ => None,
                 },
             },
