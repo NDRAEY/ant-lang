@@ -25,6 +25,9 @@ pub struct EnumId(u32);
 pub struct FuncId(u32);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ExternalFuncId(u32);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TypeId(u32);
 
 #[derive(Debug, Clone, Copy, Eq, Hash)]
@@ -197,6 +200,11 @@ pub enum InstKind {
         func: FuncId,
         args: Vec<LocalId>,
     },
+    CallExternal {
+        store_to: LocalId,
+        func: ExternalFuncId,
+        args: Vec<LocalId>,
+    },
     Assign {
         target: LocalId,
         value: LocalId,
@@ -206,8 +214,8 @@ pub enum InstKind {
 }
 
 pub struct Inst {
-    kind: InstKind,
-    ty: TypeId,
+    pub kind: InstKind,
+    pub ty: TypeId,
 }
 
 #[derive(Debug, Clone)]
@@ -225,6 +233,26 @@ pub struct Func {
     pub locals: Vec<TypeId>,
     pub instructions: Vec<Inst>,
     pub enter_block: BlockId,
+}
+
+impl Func {
+    pub fn add_local(&mut self, ty: TypeId) -> LocalId {
+        self.locals.push(ty);
+        LocalId(self.locals.len() as u32 - 1)
+    }
+
+    pub fn get_local(&self, id: LocalId) -> TypeId {
+        self.locals[id.0 as usize]
+    }
+
+    pub fn add_inst(&mut self, inst: Inst) -> InstId {
+        self.instructions.push(inst);
+        InstId(self.instructions.len() as u32 - 1)
+    }
+
+    pub fn get_inst(&self, id: InstId) -> &Inst {
+        &self.instructions[id.0 as usize]
+    }
 }
 
 pub struct ExternalFunc {
@@ -276,5 +304,41 @@ impl Program {
 
     pub fn get_function(&self, id: FuncId) -> &Func {
         &self.functions[id.0 as usize]
+    }
+
+    pub fn intern_external_function(&mut self, func: ExternalFunc) -> ExternalFuncId {
+        self.external_functions.push(func);
+        ExternalFuncId(self.external_functions.len() as u32 - 1)
+    }
+
+    pub fn get_external_function(&self, id: ExternalFuncId) -> &ExternalFunc {
+        &self.external_functions[id.0 as usize]
+    }
+
+    pub fn intern_struct(&mut self, struct_: Struct) -> StructId {
+        self.structs.push(struct_);
+        StructId(self.structs.len() as u32 - 1)
+    }
+
+    pub fn get_struct(&self, id: StructId) -> &Struct {
+        &self.structs[id.0 as usize]
+    }
+
+    pub fn intern_enum(&mut self, enum_: Enum) -> EnumId {
+        self.enums.push(enum_);
+        EnumId(self.enums.len() as u32 - 1)
+    }
+
+    pub fn get_enum(&self, id: EnumId) -> &Enum {
+        &self.enums[id.0 as usize]
+    }
+
+    pub fn intern_type(&mut self, ty: Type) -> TypeId {
+        self.types.push(ty);
+        TypeId(self.types.len() as u32 - 1)
+    }
+
+    pub fn get_type(&self, id: TypeId) -> &Type {
+        &self.types[id.0 as usize]
     }
 }
