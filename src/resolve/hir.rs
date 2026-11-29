@@ -194,7 +194,7 @@ pub enum ConstValue {
         result: Option<TypeHint>,
         block: Block,
     },
-    ExternProc {
+    ExternalProc {
         name: String,
         params: Vec<ProcParam>,
         result: Option<TypeHint>,

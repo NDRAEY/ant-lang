@@ -1398,7 +1398,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             // Note: we're skipping procedures, types and values because
             // we need to register types before
             hir::ConstValue::Proc { .. }
-            | hir::ConstValue::ExternProc { .. }
+            | hir::ConstValue::ExternalProc { .. }
             | hir::ConstValue::Value(_) => Ok(()),
         }
     }
@@ -1515,7 +1515,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             hir::ConstValue::Proc { params, result, .. } => {
                 self.infer_proc_const_decl(constant.sym, params, result)
             }
-            hir::ConstValue::ExternProc { params, result, .. } => {
+            hir::ConstValue::ExternalProc { params, result, .. } => {
                 self.infer_extern_proc_const_decl(constant.sym, params, result)
             }
 
@@ -1669,7 +1669,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         Ok(tir::ConstDecl {
             sym,
             ty: type_id,
-            value: tir::ConstValue::ExternProc {
+            value: tir::ConstValue::ExternalProc {
                 name,
                 params: params
                     .into_iter()
@@ -1739,7 +1739,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             hir::ConstValue::Proc { params, block, .. } => {
                 self.check_proc_const_decl(span, constant.sym, params, block)
             }
-            hir::ConstValue::ExternProc { name, params, .. } => {
+            hir::ConstValue::ExternalProc { name, params, .. } => {
                 self.check_extern_proc_const_decl(constant.sym, name, params)
             }
             hir::ConstValue::Value(expr) => {

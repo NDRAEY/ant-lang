@@ -1050,7 +1050,7 @@ impl<'a, 'b> Parser<'a, 'b> {
             None
         };
 
-        Ok(ConstValue::ExternProc {
+        Ok(ConstValue::ExternalProc {
             name,
             params,
             result,

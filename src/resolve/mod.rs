@@ -639,7 +639,7 @@ impl<'a> Resolver<'a> {
             None => None,
         };
 
-        Ok(hir::ConstValue::ExternProc {
+        Ok(hir::ConstValue::ExternalProc {
             name,
             params,
             result,
@@ -671,7 +671,7 @@ impl<'a> Resolver<'a> {
                 result,
                 block,
             } => self.resolve_proc_const_value(params, result, block)?,
-            ast::ConstValue::ExternProc {
+            ast::ConstValue::ExternalProc {
                 name,
                 params,
                 result,

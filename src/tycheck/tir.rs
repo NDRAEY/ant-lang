@@ -176,7 +176,7 @@ pub enum ConstValue {
         result: TypeId,
         block: Block,
     },
-    ExternProc {
+    ExternalProc {
         name: String,
         params: Vec<ProcParam>,
         result: TypeId,
