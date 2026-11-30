@@ -60,6 +60,15 @@ pub enum TypeCheckError {
         #[label("this is invalid")]
         span: SourceSpan,
     },
+    #[error("type `{ty}` is comptime-only")]
+    #[diagnostic(code(tycheck::comptime_only))]
+    ComptimeOnly {
+        ty: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("usage as a runtime value here...")]
+        span: SourceSpan,
+    },
     #[error("this symbol is not a type")]
     #[diagnostic(code(tycheck::not_a_type))]
     NotAType {

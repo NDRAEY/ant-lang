@@ -1006,7 +1006,20 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let args = params
             .iter()
             .zip(args)
-            .map(|(p, a)| self.infer_expr(a, Some(Expectation { span: None, ty: *p })))
+            .map(|(p, a)| {
+                let expr = self.infer_expr(a, Some(Expectation { span: None, ty: *p }))?;
+
+                let ty = self.type_table.get_type(expr.ty);
+                if ty.is_comptime() {
+                    return Err(TypeCheckError::ComptimeOnly {
+                        ty: ty.to_string(&self.type_table),
+                        src: self.named_source(expr.span.file),
+                        span: expr.span.span,
+                    });
+                }
+
+                Ok(expr)
+            })
             .collect::<Result<ThinVec<_>, TypeCheckError>>()?;
 
         Ok(tir::Expr {
@@ -1753,6 +1766,16 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 };
 
                 let value = self.infer_expr(value, expectation)?;
+
+                let value_ty = self.type_table.get_type(value.ty);
+                if value_ty.is_comptime() {
+                    return Err(TypeCheckError::ComptimeOnly {
+                        ty: value_ty.to_string(&self.type_table),
+                        src: self.named_source(value.span.file),
+                        span: value.span.span,
+                    });
+                }
+
                 self.symbol_types.insert(var.sym, value.ty);
 
                 Ok(tir::VarDecl {

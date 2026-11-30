@@ -1,14 +1,17 @@
 use std::fmt::Display;
 
+use nohash_hasher::IsEnabled;
+
 use crate::{lex::span::Span, resolve::symbol::SymbolId};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TypeId(u32);
+impl IsEnabled for TypeId {}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StructId(u32);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EnumId(u32);
 
 #[derive(Debug, Clone, Eq)]
@@ -148,6 +151,10 @@ impl Type {
                 | Type::U32
                 | Type::U64
         )
+    }
+
+    pub fn is_signed(&self) -> bool {
+        matches!(self, Type::S8 | Type::S16 | Type::S32 | Type::S64)
     }
 
     pub fn is_float(&self) -> bool {
