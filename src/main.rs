@@ -1,6 +1,7 @@
 use crate::ctxt::{CompileCtxt, CompileInput};
 use std::{path::PathBuf, str::FromStr};
 
+pub mod codegen;
 pub mod ctxt;
 pub mod lex;
 pub mod parse;
