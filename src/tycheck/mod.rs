@@ -841,6 +841,9 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             (Type::Array { .. }, "len") | (Type::Slice(_), "len") => {
                 Some(((IntrinsicField::Len), self.type_table.u64()))
             }
+            (Type::Array { ty, .. }, "data") | (Type::Slice(ty), "data") => {
+                Some(((IntrinsicField::Data), self.type_table.ptr(*ty)))
+            }
             _ => None,
         }
     }
@@ -1022,6 +1025,14 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         ty: hir::TypeHint,
     ) -> Result<tir::Expr, TypeCheckError> {
         let ty = self.infer_type_hint(&ty)?;
+
+        if let Type::Void | Type::Never | Type::INVALID = self.type_table.get_type(ty) {
+            return Err(TypeCheckError::NoSizeForType {
+                ty: self.type_table.get_type(ty).to_string(&self.type_table),
+                src: self.named_source(span.file),
+                span: span.span,
+            });
+        }
 
         Ok(tir::Expr {
             span,

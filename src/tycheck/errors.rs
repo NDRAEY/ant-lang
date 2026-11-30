@@ -51,6 +51,15 @@ pub enum TypeCheckError {
         #[label("this type is unknown")]
         span: SourceSpan,
     },
+    #[error("type `{ty}` has no size")]
+    #[diagnostic(code(tycheck::no_size_for_type))]
+    NoSizeForType {
+        ty: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this is invalid")]
+        span: SourceSpan,
+    },
     #[error("this symbol is not a type")]
     #[diagnostic(code(tycheck::not_a_type))]
     NotAType {

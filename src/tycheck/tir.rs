@@ -16,6 +16,7 @@ pub struct StructFieldInit {
 #[derive(Clone, Debug)]
 pub enum IntrinsicField {
     Len,
+    Data,
 }
 
 #[derive(Clone, Debug)]

@@ -3,7 +3,6 @@ use std::{path::PathBuf, str::FromStr};
 
 pub mod ctxt;
 pub mod lex;
-pub mod middle;
 pub mod parse;
 pub mod resolve;
 pub mod tycheck;

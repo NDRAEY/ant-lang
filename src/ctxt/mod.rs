@@ -9,7 +9,7 @@ use crate::{
     lex::Lexer,
     parse::{Parser, ast},
     resolve::{ResolveResults, Resolver},
-    tycheck::{TypeChecker, tir},
+    tycheck::{TypeCheckResults, TypeChecker},
     util::NoHashMap,
 };
 use nohash_hasher::BuildNoHashHasher;
@@ -87,7 +87,10 @@ impl CompileCtxt {
         Ok(result)
     }
 
-    fn typecheck(&mut self, resolve_results: ResolveResults) -> Result<tir::Program, CompileError> {
+    fn typecheck(
+        &mut self,
+        resolve_results: ResolveResults,
+    ) -> Result<TypeCheckResults, CompileError> {
         let time_before = Instant::now();
         let decls_amount = resolve_results.program.declarations.len();
 
