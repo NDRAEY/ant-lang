@@ -184,6 +184,14 @@ impl Type {
     pub fn is_comptime(&self) -> bool {
         matches!(self, Type::Comptime(_))
     }
+
+    pub fn is_enum(&self) -> bool {
+        matches!(self, Type::Enum(_))
+    }
+
+    pub fn is_ptr(&self) -> bool {
+        matches!(self, Type::Ptr(_))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,6 +211,10 @@ pub struct Struct {
 impl Struct {
     pub fn field(&self, name: &str) -> Option<&StructField> {
         self.fields.iter().find(|f| f.name == name)
+    }
+
+    pub fn field_idx(&self, name: &str) -> Option<usize> {
+        self.fields.iter().position(|f| f.name == name)
     }
 }
 

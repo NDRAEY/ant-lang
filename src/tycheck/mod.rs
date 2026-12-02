@@ -31,8 +31,8 @@ struct Expectation {
 pub type TypeCheckResult<T> = Result<T, TypeCheckError>;
 
 pub struct TypeCheckResults {
-    types_table: TypeTable,
-    tir: tir::Program,
+    pub types_table: TypeTable,
+    pub tir: tir::Program,
 }
 
 pub struct TypeCheckFnCtxt {
@@ -699,7 +699,10 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
         Ok(tir::Expr {
             span,
-            kind: tir::ExprKind::Struct { ty, fields },
+            kind: tir::ExprKind::Struct {
+                id: struct_id,
+                fields,
+            },
             ty: self.type_table.struct_(struct_id),
         })
     }
@@ -731,7 +734,10 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             BinOp::Shl | BinOp::Shr => (lhs.ty, lhs_ty.is_int()),
             BinOp::Band | BinOp::Bor | BinOp::Xor => (lhs.ty, lhs_ty.is_int()),
             BinOp::And | BinOp::Or => (bool_ty, lhs_ty.is_bool()),
-            BinOp::Eq | BinOp::Ne => (self.type_table.bool(), true),
+            BinOp::Eq | BinOp::Ne => (
+                bool_ty,
+                lhs_ty.is_num() | lhs_ty.is_enum() | lhs_ty.is_ptr(),
+            ),
         };
 
         if !valid {
@@ -811,6 +817,38 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     ) -> TypeCheckResult<tir::Expr> {
         let ty = self.infer_type_hint(&ty)?;
         let value = Box::new(self.infer_expr(*value, None)?);
+
+        let valid = if self.type_table.eq(ty, value.ty) {
+            true
+        } else {
+            let from_ty = self.type_table.get_type(ty);
+            let to_ty = self.type_table.get_type(value.ty);
+
+            // Todo: should we allow cast from int to ptr?
+            if from_ty.is_num() {
+                to_ty.is_num()
+            } else if from_ty.is_ptr() {
+                to_ty.is_num() | to_ty.is_ptr()
+            } else if from_ty.is_bool() {
+                to_ty.is_num()
+            } else if from_ty.is_int() {
+                to_ty.is_bool()
+            } else {
+                false
+            }
+        };
+
+        if !valid {
+            let from_ty = self.type_table.get_type(ty);
+            let to_ty = self.type_table.get_type(value.ty);
+
+            return Err(TypeCheckError::InvalidCast {
+                from: from_ty.to_string(&self.type_table),
+                to: to_ty.to_string(&self.type_table),
+                src: self.named_source(span.file),
+                span: span.span,
+            });
+        }
 
         Ok(tir::Expr {
             span,

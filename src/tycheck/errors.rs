@@ -95,6 +95,16 @@ pub enum TypeCheckError {
         #[label("this value couldn't be call")]
         span: SourceSpan,
     },
+    #[error("value of type `{from}` couldn't be casted to of type `{to}`")]
+    #[diagnostic(code(tycheck::invalid_cast))]
+    InvalidCast {
+        from: String,
+        to: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this cast is invalid")]
+        span: SourceSpan,
+    },
     #[error("invalid binary operation with type `{ty}`")]
     #[diagnostic(code(tycheck::invalid_binary_operation))]
     InvalidBinOp {

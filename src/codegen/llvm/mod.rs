@@ -1,27 +1,33 @@
+pub mod errors;
+
 use inkwell::{
     AddressSpace,
     basic_block::BasicBlock,
     builder::Builder,
     context::Context,
     module::Module,
-    targets::TargetData,
     types::{BasicType, BasicTypeEnum},
     values::{BasicValueEnum, FunctionValue, PointerValue},
 };
 use nohash_hasher::BuildNoHashHasher;
+use thin_vec::ThinVec;
 
 use crate::{
-    parse::ast::Lit,
+    codegen::llvm::errors::CodegenError,
+    parse::ast::{BinOp, FieldAccess, Lit, UnOp},
     resolve::symbol::{SymbolId, SymbolTable},
     tycheck::{
-        tir::{DeferKind, Expr, ExprKind},
+        tir::{DeferKind, Expr, ExprKind, StructFieldInit},
         ty::{
+            StructId,
             Type::{self},
             TypeId, TypeTable,
         },
     },
     util::NoHashMap,
 };
+
+pub type CodegenResult<T> = Result<T, CodegenError>;
 
 enum LlvmValue<'llvm> {
     Local(TypeId, PointerValue<'llvm>),
@@ -79,8 +85,13 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         }
     }
 
-    fn empty_type(&mut self) -> BasicTypeEnum<'llvm> {
+    fn empty_struct_type(&mut self) -> BasicTypeEnum<'llvm> {
         self.ctxt.struct_type(&[], false).into()
+    }
+
+    fn current_function(&mut self) -> FunctionValue<'llvm> {
+        self.current_function
+            .expect("bug: no current function in codegen")
     }
 
     fn lower_type(&mut self, id: TypeId) -> BasicTypeEnum<'llvm> {
@@ -96,13 +107,13 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             Type::F32 => self.ctxt.f32_type().into(),
             Type::F64 => self.ctxt.f64_type().into(),
             Type::Bool => self.ctxt.bool_type().into(),
-            Type::Void | Type::Never => self.empty_type(),
+            Type::Void | Type::Never => self.empty_struct_type(),
             Type::Ptr(_) | Type::Proc { .. } => self.ctxt.ptr_type(AddressSpace::default()).into(),
             Type::Tuple(ids) => {
                 let tys: Vec<_> = ids.iter().map(|id| self.lower_type(*id)).collect();
                 self.ctxt.struct_type(&tys, false).into()
             }
-            Type::Slice(id) => self
+            Type::Slice(_) => self
                 .ctxt
                 .struct_type(
                     &[
@@ -138,8 +149,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 let repr = self.types.get_enum(*enum_id).repr;
                 self.lower_type(repr)
             }
-            Type::Comptime(_) => panic!("bug: comptime value in codegen"),
-            Type::INVALID => unreachable!(),
+            Type::Comptime(_) | Type::INVALID => unreachable!(),
         };
 
         self.ty_to_llvm.insert(id, llvm_ty);
@@ -200,26 +210,307 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         }
     }
 
-    fn lower_expr(&mut self, expr: Expr) -> Option<BasicValueEnum<'llvm>> {
-        match expr.kind {
-            ExprKind::Lit(lit) => Some(self.lower_lit(lit, expr.ty)),
-            ExprKind::Tuple(elements) => {
-                let struct_ = self.lower_type(expr.ty).into_struct_type();
-                let mut value = struct_.get_undef();
+    fn lower_tuple_expr(
+        &mut self,
+        ty: TypeId,
+        elements: ThinVec<Expr>,
+    ) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let struct_ = self.lower_type(ty).into_struct_type();
+        let mut value = struct_.get_undef();
 
-                for (i, el) in elements.into_iter().enumerate() {
-                    let expr = self.lower_expr(el).unwrap();
-                    value = self
-                        .builder
-                        .build_insert_value(value, expr, i as u32, "tuple")
-                        .unwrap()
-                        .into_struct_value();
+        for (i, el) in elements.into_iter().enumerate() {
+            let expr = self.lower_expr(el)?.unwrap();
+            value = self
+                .builder
+                .build_insert_value(value, expr, i as u32, "tuple")
+                .unwrap()
+                .into_struct_value();
+        }
+
+        value.into()
+    }
+
+    fn lower_array_expr(
+        &mut self,
+        ty: TypeId,
+        elements: ThinVec<Expr>,
+    ) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let ty = self.lower_type(ty).into_array_type();
+        let mut value = ty.get_undef();
+
+        for (i, el) in elements.into_iter().enumerate() {
+            let expr = self.lower_expr(el)?.unwrap();
+            value = self
+                .builder
+                .build_insert_value(value, expr, i as u32, "tuple")
+                .unwrap()
+                .into_array_value();
+        }
+
+        value.into()
+    }
+
+    fn lower_struct_expr(
+        &mut self,
+        ty: TypeId,
+        struct_id: StructId,
+        fields: ThinVec<StructFieldInit>,
+    ) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let ty = self.lower_type(ty).into_struct_type();
+        let mut value = ty.get_undef();
+
+        for field in fields.into_iter() {
+            let idx = self
+                .types
+                .get_struct(struct_id)
+                .field_idx(&field.name)
+                .expect("bug: no field found after type check");
+            let expr = self.lower_expr(field.value)?.unwrap();
+
+            value = self
+                .builder
+                .build_insert_value(value, expr, idx as u32, "tuple")
+                .unwrap()
+                .into_struct_value();
+        }
+
+        value.into()
+    }
+
+    fn lower_int_bin_expr(
+        &mut self,
+        ty: TypeId,
+        lhs: BasicValueEnum<'llvm>,
+        rhs: BasicValueEnum<'llvm>,
+        op: BinOp,
+    ) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let lhs = lhs.into_int_value();
+        let rhs = rhs.into_int_value();
+
+        Ok(match op {
+            BinOp::Add => self.builder.build_int_add(lhs, rhs, "add"),
+            BinOp::Sub => self.builder.build_int_sub(lhs, rhs, "sub"),
+            BinOp::Mul => self.builder.build_int_mul(lhs, rhs, "mul"),
+            BinOp::Div => {
+                if self.types.get_type(ty).is_signed() {
+                    self.builder.build_int_signed_div(lhs, rhs, "signed_div")
+                } else {
+                    self.builder
+                        .build_int_unsigned_div(lhs, rhs, "unsigned_div")
                 }
-
-                Some(value)
             }
+            BinOp::Rem => {
+                if self.types.get_type(ty).is_signed() {
+                    self.builder.build_int_signed_rem(lhs, rhs, "signed_div")
+                } else {
+                    self.builder
+                        .build_int_unsigned_rem(lhs, rhs, "unsigned_div")
+                }
+            }
+            BinOp::Band => self.builder.build_and(lhs, rhs, "bitwise and"),
+            BinOp::Bor => self.builder.build_or(lhs, rhs, "bitwise or"),
+            BinOp::Xor => self.builder.build_xor(lhs, rhs, "bitwise or"),
+            BinOp::And => self.builder.build_and(lhs, rhs, "and"),
+            BinOp::Or => self.builder.build_or(lhs, rhs, "or"),
+            BinOp::Shl => self.builder.build_left_shift(lhs, rhs, "shl"),
+            BinOp::Shr => self.builder.build_left_shift(lhs, rhs, "shr"),
+            BinOp::Eq => self
+                .builder
+                .build_int_compare(inkwell::IntPredicate::EQ, lhs, rhs, "eq"),
+            BinOp::Ne => self
+                .builder
+                .build_int_compare(inkwell::IntPredicate::NE, lhs, rhs, "eq"),
+            BinOp::Lt => {
+                if self.types.get_type(ty).is_signed() {
+                    self.builder
+                        .build_int_compare(inkwell::IntPredicate::SLT, lhs, rhs, "slt")
+                } else {
+                    self.builder
+                        .build_int_compare(inkwell::IntPredicate::ULT, lhs, rhs, "ult")
+                }
+            }
+            BinOp::Le => {
+                if self.types.get_type(ty).is_signed() {
+                    self.builder
+                        .build_int_compare(inkwell::IntPredicate::SLE, lhs, rhs, "sle")
+                } else {
+                    self.builder
+                        .build_int_compare(inkwell::IntPredicate::ULE, lhs, rhs, "ule")
+                }
+            }
+            BinOp::Gt => {
+                if self.types.get_type(ty).is_signed() {
+                    self.builder
+                        .build_int_compare(inkwell::IntPredicate::SGT, lhs, rhs, "sgt")
+                } else {
+                    self.builder
+                        .build_int_compare(inkwell::IntPredicate::UGT, lhs, rhs, "ugt")
+                }
+            }
+            BinOp::Ge => {
+                if self.types.get_type(ty).is_signed() {
+                    self.builder
+                        .build_int_compare(inkwell::IntPredicate::SGE, lhs, rhs, "sge")
+                } else {
+                    self.builder
+                        .build_int_compare(inkwell::IntPredicate::ULE, lhs, rhs, "ule")
+                }
+            }
+        }?
+        .into())
+    }
+
+    fn lower_float_bin_expr(
+        &mut self,
+        lhs: BasicValueEnum<'llvm>,
+        rhs: BasicValueEnum<'llvm>,
+        op: BinOp,
+    ) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let lhs = lhs.into_float_value();
+        let rhs = rhs.into_float_value();
+
+        Ok(match op {
+            BinOp::Add => self.builder.build_float_add(lhs, rhs, "fadd")?.into(),
+            BinOp::Sub => self.builder.build_float_sub(lhs, rhs, "fsub")?.into(),
+            BinOp::Mul => self.builder.build_float_mul(lhs, rhs, "fmul")?.into(),
+            BinOp::Div => self.builder.build_float_div(lhs, rhs, "fdiv")?.into(),
+            BinOp::Rem => self.builder.build_float_rem(lhs, rhs, "frem")?.into(),
+            BinOp::Eq => self
+                .builder
+                .build_float_compare(inkwell::FloatPredicate::OEQ, lhs, rhs, "feq")?
+                .into(),
+            BinOp::Ne => self
+                .builder
+                .build_float_compare(inkwell::FloatPredicate::ONE, lhs, rhs, "fne")?
+                .into(),
+            BinOp::Lt => self
+                .builder
+                .build_float_compare(inkwell::FloatPredicate::OLT, lhs, rhs, "flt")?
+                .into(),
+            BinOp::Le => self
+                .builder
+                .build_float_compare(inkwell::FloatPredicate::OLE, lhs, rhs, "fle")?
+                .into(),
+            BinOp::Gt => self
+                .builder
+                .build_float_compare(inkwell::FloatPredicate::OGT, lhs, rhs, "fgt")?
+                .into(),
+            BinOp::Ge => self
+                .builder
+                .build_float_compare(inkwell::FloatPredicate::OGE, lhs, rhs, "fge")?
+                .into(),
+            _ => unreachable!(),
+        })
+    }
+
+    fn lower_ptr_bin_expr(
+        &mut self,
+        lhs: BasicValueEnum<'llvm>,
+        rhs: BasicValueEnum<'llvm>,
+        op: BinOp,
+    ) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let lhs = self.builder.build_ptr_to_int(
+            lhs.into_pointer_value(),
+            self.ctxt.i64_type(),
+            "ptr_to_int",
+        )?;
+        let rhs = self.builder.build_ptr_to_int(
+            rhs.into_pointer_value(),
+            self.ctxt.i64_type(),
+            "ptr_to_int",
+        )?;
+
+        Ok(match op {
+            BinOp::Eq => self
+                .builder
+                .build_int_compare(inkwell::IntPredicate::EQ, lhs, rhs, "eq")?
+                .into(),
+            BinOp::Ne => self
+                .builder
+                .build_int_compare(inkwell::IntPredicate::NE, lhs, rhs, "ne")?
+                .into(),
+            _ => unreachable!(),
+        })
+    }
+
+    fn lower_bin_expr(
+        &mut self,
+        ty: TypeId,
+        lhs: Box<Expr>,
+        rhs: Box<Expr>,
+        op: BinOp,
+    ) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let lhs = self
+            .lower_expr(*lhs)?
+            .expect("bug: no value for lhs of binary expr");
+        let rhs = self
+            .lower_expr(*rhs)?
+            .expect("bug: no value for rhs of binary expr");
+
+        match self.types.get_type(ty) {
+            Type::S8
+            | Type::S16
+            | Type::S32
+            | Type::S64
+            | Type::U8
+            | Type::U16
+            | Type::U32
+            | Type::U64
+            | Type::Bool
+            | Type::Enum(_) => self.lower_int_bin_expr(ty, lhs, rhs, op),
+            Type::F32 | Type::F64 => self.lower_float_bin_expr(lhs, rhs, op),
+            Type::Ptr(_) | Type::Proc { .. } => self.lower_ptr_bin_expr(lhs, rhs, op),
+            Type::Void
+            | Type::Never
+            | Type::INVALID
+            | Type::Tuple(_)
+            | Type::Slice(_)
+            | Type::Array { .. }
+            | Type::Struct(_)
+            | Type::Comptime(_) => unreachable!(),
+        }
+    }
+
+    fn lower_neg_un_expr(&mut self, value: Box<Expr>) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let value = self
+            .lower_expr(*value)?
+            .expect("bug: no value under unary expr");
+
+        if value.is_int_value() {
+            Ok(self
+                .builder
+                .build_int_neg(value.into_int_value(), "neg")?
+                .into())
+        } else {
+            Ok(self
+                .builder
+                .build_float_neg(value.into_float_value(), "neg")?
+                .into())
+        }
+    }
+
+    fn lower_not_un_expr(&mut self, value: Box<Expr>) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let value = self
+            .lower_expr(*value)?
+            .expect("bug: no value under unary expr")
+            .into_int_value();
+
+        Ok(self.builder.build_not(value, "neg")?.into())
+    }
+
+    fn lower_local_address_of_expr(
+        &mut self,
+        value: Box<Expr>,
+    ) -> CodegenResult<BasicValueEnum<'llvm>> {
+        Ok(self.lower_place(*value)?.into())
+    }
+
+    fn lower_address_of_expr(&mut self, value: Box<Expr>) -> CodegenResult<BasicValueEnum<'llvm>> {
+        match value.kind {
+            ExprKind::Lit(lit) => todo!(),
+            ExprKind::Tuple(thin_vec) => todo!(),
             ExprKind::Array(thin_vec) => todo!(),
-            ExprKind::Struct { ty, fields } => todo!(),
+            ExprKind::Struct { id, fields } => todo!(),
             ExprKind::Bin { lhs, rhs, op } => todo!(),
             ExprKind::Un { value, op } => todo!(),
             ExprKind::Cast { value, ty } => todo!(),
@@ -234,6 +525,158 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 result,
                 block,
             } => todo!(),
+        }
+    }
+
+    fn lower_un_expr(
+        &mut self,
+        value: Box<Expr>,
+        op: UnOp,
+    ) -> CodegenResult<BasicValueEnum<'llvm>> {
+        match op {
+            UnOp::Neg => self.lower_neg_un_expr(value),
+            UnOp::Not => self.lower_not_un_expr(value),
+            UnOp::AddressOf => todo!(),
+        }
+    }
+
+    fn lower_cast_expr(
+        &mut self,
+        value: Box<Expr>,
+        ty: TypeId,
+    ) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let is_value_ty_signed = self.types.get_type(value.ty).is_signed();
+        let is_target_ty_signed = self.types.get_type(ty).is_signed();
+
+        let value = self
+            .lower_expr(*value)?
+            .expect("bug: no value for lhs in cast expr");
+        let to_ty = self.lower_type(ty);
+
+        Ok(match (value, to_ty) {
+            (BasicValueEnum::IntValue(value), BasicTypeEnum::IntType(to_ty)) => self
+                .builder
+                .build_int_cast(value, to_ty, "int_to_int")?
+                .into(),
+            (BasicValueEnum::IntValue(value), BasicTypeEnum::FloatType(to_ty)) => {
+                if is_value_ty_signed {
+                    self.builder
+                        .build_signed_int_to_float(value, to_ty, "signed_int_to_float")?
+                        .into()
+                } else {
+                    self.builder
+                        .build_unsigned_int_to_float(value, to_ty, "unsigned_int_to_float")?
+                        .into()
+                }
+            }
+            (BasicValueEnum::FloatValue(value), BasicTypeEnum::FloatType(to_ty)) => self
+                .builder
+                .build_float_cast(value, to_ty, "float_to_float")?
+                .into(),
+            (BasicValueEnum::FloatValue(value), BasicTypeEnum::IntType(to_ty)) => {
+                if is_target_ty_signed {
+                    self.builder
+                        .build_float_to_signed_int(value, to_ty, "float_to_signed_int")?
+                        .into()
+                } else {
+                    self.builder
+                        .build_float_to_unsigned_int(value, to_ty, "float_to_unsigned_int")?
+                        .into()
+                }
+            }
+            (BasicValueEnum::PointerValue(value), BasicTypeEnum::IntType(to_ty)) => self
+                .builder
+                .build_ptr_to_int(value, to_ty, "ptr_to_int")?
+                .into(),
+            _ => unreachable!(),
+        })
+    }
+
+    fn lower_expr(&mut self, expr: Expr) -> CodegenResult<Option<BasicValueEnum<'llvm>>> {
+        match expr.kind {
+            ExprKind::Lit(lit) => Ok(Some(self.lower_lit(lit, expr.ty))),
+            ExprKind::Tuple(elements) => Ok(Some(self.lower_tuple_expr(expr.ty, elements)?)),
+            ExprKind::Array(elements) => Ok(Some(self.lower_array_expr(expr.ty, elements)?)),
+            ExprKind::Struct { id, fields } => {
+                Ok(Some(self.lower_struct_expr(expr.ty, id, fields)?))
+            }
+            ExprKind::Bin { lhs, rhs, op } => Ok(Some(self.lower_bin_expr(expr.ty, lhs, rhs, op)?)),
+            ExprKind::Un { value, op } => Ok(Some(self.lower_un_expr(value, op)?)),
+            ExprKind::Cast { value, ty } => todo!(),
+            ExprKind::Id(symbol_id) => todo!(),
+            ExprKind::Field { value, kind } => todo!(),
+            ExprKind::IntrinsicField { value, field } => todo!(),
+            ExprKind::Index { value, index } => todo!(),
+            ExprKind::Call { value, args } => todo!(),
+            ExprKind::SizeOf(type_id) => todo!(),
+            ExprKind::Proc {
+                params,
+                result,
+                block,
+            } => todo!(),
+        }
+    }
+
+    fn lower_place(&mut self, expr: Expr) -> CodegenResult<PointerValue<'llvm>> {
+        match expr.kind {
+            ExprKind::Id(id) => match self
+                .sym_to_llvm
+                .get(&id)
+                .expect("bug: no llvm type for symbol")
+            {
+                LlvmValue::Local(_, ptr) | LlvmValue::Global(_, ptr) => Ok(*ptr),
+                LlvmValue::Func(_) => unreachable!(),
+            },
+            ExprKind::Field { value, kind } => match kind {
+                FieldAccess::Name(name) => {
+                    let struct_ty = self.lower_type(value.ty).into_struct_type();
+                    let field_idx = match self.types.get_type(value.ty) {
+                        Type::Struct(struct_id) => self
+                            .types
+                            .get_struct(*struct_id)
+                            .field_idx(&name)
+                            .expect("bug: no index for field found"),
+                        _ => panic!("bug: non-struct value in field expr"),
+                    };
+
+                    let value = self.lower_place(*value)?;
+
+                    Ok(self
+                        .builder
+                        .build_struct_gep(struct_ty, value, field_idx as u32, &name)?)
+                }
+                FieldAccess::Deref => {
+                    let value = self
+                        .lower_expr(*value)?
+                        .expect("bug: no value in deref field expr");
+                    Ok(value.into_pointer_value())
+                }
+            },
+            ExprKind::IntrinsicField { value, field } => todo!(),
+            ExprKind::Index { value, index } => {
+                let ty = self.lower_type(value.ty);
+                let value = self.lower_place(*value)?;
+
+                let zero = self.ctxt.i64_type().const_zero();
+                let index = self
+                    .lower_expr(*index)?
+                    .expect("bug: no value for index in index expr")
+                    .into_int_value();
+
+                unsafe {
+                    Ok(self
+                        .builder
+                        .build_in_bounds_gep(ty, value, &[zero, index], "index")?)
+                }
+            }
+            _ => {
+                let value = self.lower_expr(expr)?.expect("bug: no value for place");
+                let tmp = self
+                    .builder
+                    .build_alloca(value.get_type(), "tmp_alloca_var")?;
+                self.builder.build_store(tmp, value)?;
+                Ok(tmp)
+            }
         }
     }
 }

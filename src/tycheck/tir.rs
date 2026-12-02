@@ -2,7 +2,7 @@ use crate::{
     lex::{span::Span, token::Token},
     parse::ast::{AssignOp, BinOp, DeclInit, FieldAccess, Lit, UnOp},
     resolve::symbol::SymbolId,
-    tycheck::ty::TypeId,
+    tycheck::ty::{StructId, TypeId},
 };
 use thin_vec::ThinVec;
 
@@ -25,7 +25,7 @@ pub enum ExprKind {
     Tuple(ThinVec<Expr>),
     Array(ThinVec<Expr>),
     Struct {
-        ty: SymbolId,
+        id: StructId,
         fields: ThinVec<StructFieldInit>,
     },
     Bin {
