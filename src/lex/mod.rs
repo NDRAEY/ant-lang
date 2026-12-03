@@ -539,7 +539,7 @@ impl<'a, 'b> Iterator for Lexer<'a, 'b> {
                     Some(Ok(self.advance_id_or_kw()))
                 } else {
                     Some(Err(LexError::UnexpectedChar {
-                        ch: ch,
+                        ch,
                         code: ch.into(),
                         src: self.named_source(),
                         span: (self.bytes..self.bytes).into(),

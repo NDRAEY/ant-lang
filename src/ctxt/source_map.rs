@@ -27,3 +27,9 @@ impl SourceMap {
         &self.map[id.0 as usize]
     }
 }
+
+impl Default for SourceMap {
+    fn default() -> Self {
+        Self::new()
+    }
+}

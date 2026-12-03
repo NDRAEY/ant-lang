@@ -32,8 +32,8 @@ impl Add for Span {
     }
 }
 
-impl Into<SourceSpan> for Span {
-    fn into(self) -> SourceSpan {
-        self.span
+impl From<Span> for SourceSpan {
+    fn from(val: Span) -> Self {
+        val.span
     }
 }

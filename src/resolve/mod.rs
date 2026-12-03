@@ -71,21 +71,20 @@ pub struct Scope {
 
 impl Scope {
     pub fn new(kind: ScopeKind) -> Self {
-        return Self {
+        Self {
             kind,
             symbols: HashMap::new(),
-        };
+        }
     }
 
     /// Returns `false` if symbol is already defined and symbol kind is const
     pub fn insert(&mut self, table: &SymbolTable, name: &str, sym: SymbolId) -> bool {
-        if let Some(old) = self.symbols.get(name) {
-            if table.lookup(*old).kind == SymbolKind::Const
-                || table.lookup(sym).kind == SymbolKind::Const
+        if let Some(old) = self.symbols.get(name)
+            && (table.lookup(*old).kind == SymbolKind::Const
+                || table.lookup(sym).kind == SymbolKind::Const)
             {
                 return false;
             }
-        }
 
         self.symbols.insert(name.to_owned(), sym);
         true
@@ -163,7 +162,7 @@ impl<'a> Resolver<'a> {
             .scopes_chain
             .last_mut()
             .expect("bug: scopes chain is empty")
-            .insert(&self.symbol_table, &name, sym)
+            .insert(&self.symbol_table, name, sym)
         {
             return Err(ResolveError::ConstRedeclaration {
                 name: name.to_owned(),
@@ -257,7 +256,7 @@ impl<'a> Resolver<'a> {
                 ),
                 ast::StructInitFields::Ordered(vec) => hir::StructInitFields::Ordered(
                     vec.into_iter()
-                        .map(|e| Ok(self.resolve_expr(e)?))
+                        .map(|e| self.resolve_expr(e))
                         .collect::<ResolveResult<ThinVec<hir::Expr>>>()?,
                 ),
             },
@@ -470,14 +469,14 @@ impl<'a> Resolver<'a> {
 
         self.pop_scope();
 
-        let stmt = Ok(hir::StmtKind::For {
+        
+
+        Ok(hir::StmtKind::For {
             init: Box::new(init),
-            condition: condition,
+            condition,
             step: Box::new(step),
             block,
-        });
-
-        stmt
+        })
     }
 
     fn resolve_return_stmt(&mut self, expr: Option<ast::Expr>) -> ResolveResult<hir::StmtKind> {
@@ -554,7 +553,7 @@ impl<'a> Resolver<'a> {
 
         Ok(hir::Block {
             span: block.span,
-            stmts: stmts,
+            stmts,
         })
     }
 
@@ -651,10 +650,8 @@ impl<'a> Resolver<'a> {
         span: Span,
         const_decl: ast::ConstDecl,
     ) -> ResolveResult<hir::ConstDecl> {
-        let sym = self.lookup_symbol(span, &const_decl.name).expect(&format!(
-            "bug: no constant named `{}` found after declaration",
-            const_decl.name
-        ));
+        let sym = self.lookup_symbol(span, &const_decl.name).unwrap_or_else(|_| panic!("bug: no constant named `{}` found after declaration",
+            const_decl.name));
 
         let hint = match const_decl.hint {
             Some(hint) => Some(self.resolve_type_hint(hint)?),

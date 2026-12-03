@@ -253,7 +253,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         result: &Option<Box<hir::TypeHint>>,
     ) -> TypeCheckResult<TypeId> {
         let params = params
-            .into_iter()
+            .iter()
             .map(|p| self.infer_type_hint(p))
             .collect::<TypeCheckResult<Vec<_>>>()?;
         let result = match result {
@@ -266,7 +266,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
     fn infer_tuple_type_hint(&mut self, tys: &[hir::TypeHint]) -> TypeCheckResult<TypeId> {
         let tys = tys
-            .into_iter()
+            .iter()
             .map(|p| self.infer_type_hint(p))
             .collect::<TypeCheckResult<Vec<_>>>()?;
 
@@ -861,7 +861,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let ty = *self
             .symbol_types
             .get(&sym)
-            .expect(&format!("bug: no sym type for id `{sym:?}`"));
+            .unwrap_or_else(|| panic!("bug: no sym type for id `{sym:?}`"));
 
         Ok(tir::Expr {
             span,
@@ -905,12 +905,12 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     ty: field.ty,
                 }),
                 None => {
-                    return Err(TypeCheckError::UnknownStructField {
+                    Err(TypeCheckError::UnknownStructField {
                         field: field.to_owned(),
                         struct_: self.type_table.get_struct(struct_id).name.clone(),
                         src: self.named_source(span.file),
                         span: span.span,
-                    });
+                    })
                 }
             },
             other => match self.try_find_field_intrinsic_and_its_type(&other, field) {
@@ -923,11 +923,11 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     ty,
                 }),
                 None => {
-                    return Err(TypeCheckError::NotAStructValue {
+                    Err(TypeCheckError::NotAStructValue {
                         ty: other.to_string(&self.type_table),
                         src: self.named_source(span.file),
                         span: span.span,
-                    });
+                    })
                 }
             },
         }
@@ -950,14 +950,14 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 ty: *inner,
             }),
             _ => {
-                return Err(TypeCheckError::InvalidDerefOp {
+                Err(TypeCheckError::InvalidDerefOp {
                     ty: self
                         .type_table
                         .get_type(value.ty)
                         .to_string(&self.type_table),
                     src: self.named_source(span.file),
                     span: span.span,
-                });
+                })
             }
         }
     }
@@ -1335,20 +1335,18 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     fn check_block(&mut self, block: hir::Block) -> TypeCheckResult<tir::Block> {
         // 1) Register all constants
         for stmt in &block.stmts {
-            if let hir::StmtKind::Decl(decl) = &stmt.kind {
-                if let hir::DeclKind::Const(constant) = &decl.kind {
-                    self.register_const_decl(decl.span, &constant)?;
+            if let hir::StmtKind::Decl(decl) = &stmt.kind
+                && let hir::DeclKind::Const(constant) = &decl.kind {
+                    self.register_const_decl(decl.span, constant)?;
                 }
-            }
         }
 
         // 2) Infer all constant inner types
         for stmt in &block.stmts {
-            if let hir::StmtKind::Decl(decl) = &stmt.kind {
-                if let hir::DeclKind::Const(constant) = &decl.kind {
-                    self.infer_const_decl(&constant)?;
+            if let hir::StmtKind::Decl(decl) = &stmt.kind
+                && let hir::DeclKind::Const(constant) = &decl.kind {
+                    self.infer_const_decl(constant)?;
                 }
-            }
         }
 
         // 3) Typecheck bodies and other statements
@@ -1436,7 +1434,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 self.register_struct_const_decl(&constant.name, span, constant.sym)
             }
             hir::ConstValue::Enum { members, .. } => {
-                self.register_enum_const_decl(&constant.name, span, constant.sym, &members)
+                self.register_enum_const_decl(&constant.name, span, constant.sym, members)
             }
 
             // Note: we're skipping procedures, types and values because
@@ -1493,7 +1491,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 _ => panic!("bug: invalid comptime type for registered enum constant"),
             };
 
-            let repr_ty_id = self.infer_type_hint(&repr)?;
+            let repr_ty_id = self.infer_type_hint(repr)?;
             let repr_ty = self.type_table.get_type(repr_ty_id);
             if !repr_ty.is_int() {
                 return Err(TypeCheckError::InvalidEnumRepr {
@@ -1553,7 +1551,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     fn infer_const_decl(&mut self, constant: &hir::ConstDecl) -> TypeCheckResult<()> {
         match &constant.value {
             hir::ConstValue::Struct { fields } => {
-                self.infer_struct_const_decl(constant.sym, &fields)
+                self.infer_struct_const_decl(constant.sym, fields)
             }
             hir::ConstValue::Enum { repr: ty, .. } => self.infer_enum_const_decl(constant.sym, ty),
             hir::ConstValue::Proc { params, result, .. } => {
@@ -1659,7 +1657,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             .get(&sym)
             .expect("bug: no type found for registered procedure");
         let (param_tys, result_ty) = match self.type_table.get_type(type_id) {
-            Type::Proc { params, result } => (params.clone(), result.clone()),
+            Type::Proc { params, result } => (params.clone(), *result),
             _ => panic!("bug: invalid type for registered procedure"),
         };
 
@@ -1702,7 +1700,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             .get(&sym)
             .expect("bug: no type found for registered external procedure");
         let (param_tys, result_ty) = match self.type_table.get_type(type_id) {
-            Type::Proc { params, result } => (params.clone(), result.clone()),
+            Type::Proc { params, result } => (params.clone(), *result),
             _ => panic!("bug: invalid type for registered external procedure"),
         };
 

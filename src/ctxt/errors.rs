@@ -1,6 +1,6 @@
 use crate::{
-    lex::errors::LexError, parse::errors::ParseError, resolve::errors::ResolveError,
-    tycheck::errors::TypeCheckError,
+    codegen::llvm::errors::CodegenError, lex::errors::LexError, parse::errors::ParseError,
+    resolve::errors::ResolveError, tycheck::errors::TypeCheckError,
 };
 use miette::Diagnostic;
 use std::io;
@@ -21,6 +21,9 @@ pub enum CompileError {
     #[error(transparent)]
     #[diagnostic(transparent)]
     TypeCheck(#[from] TypeCheckError),
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    Codegen(#[from] CodegenError),
     #[error(transparent)]
     IO(#[from] io::Error),
 }

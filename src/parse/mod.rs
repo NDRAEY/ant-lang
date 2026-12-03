@@ -174,7 +174,7 @@ impl<'a, 'b> Parser<'a, 'b> {
             }
             TokenKind::Bar => self.proc_expr(),
             other => Err(ParseError::ExpectedOneOf {
-                got: other.clone(),
+                got: *other,
                 expected: vec![
                     TokenKind::Number,
                     TokenKind::String,
@@ -189,7 +189,7 @@ impl<'a, 'b> Parser<'a, 'b> {
                     TokenKind::Bar,
                 ],
                 src: self.named_source(),
-                span: tok.span.clone().into(),
+                span: tok.span.into(),
             }),
         }
     }
@@ -619,7 +619,7 @@ impl<'a, 'b> Parser<'a, 'b> {
         let end = self.prev_span()?;
 
         Ok(Stmt {
-            span: start.span + end.clone(),
+            span: start.span + *end,
             kind: StmtKind::If {
                 condition,
                 then,
@@ -838,11 +838,11 @@ impl<'a, 'b> Parser<'a, 'b> {
             stmts
         };
 
-        let end = self.prev_span()?.clone();
+        let end = *self.prev_span()?;
 
         Ok(Block {
             span: start.span + end,
-            stmts: stmts,
+            stmts,
         })
     }
 
@@ -879,7 +879,7 @@ impl<'a, 'b> Parser<'a, 'b> {
 
                 let end = self.prev_span()?;
                 Ok(TypeHint {
-                    span: tok.span + end.clone(),
+                    span: tok.span + *end,
                     kind: TypeHintKind::Proc { params, result },
                 })
             }
@@ -916,7 +916,7 @@ impl<'a, 'b> Parser<'a, 'b> {
                 }
             }
             other => {
-                return Err(ParseError::ExpectedOneOf {
+                Err(ParseError::ExpectedOneOf {
                     got: other,
                     expected: vec![
                         TokenKind::Id,
@@ -927,8 +927,8 @@ impl<'a, 'b> Parser<'a, 'b> {
                         TokenKind::Lbracket,
                     ],
                     src: self.named_source(),
-                    span: tok.span.clone().into(),
-                });
+                    span: tok.span.into(),
+                })
             }
         }
     }
@@ -947,7 +947,7 @@ impl<'a, 'b> Parser<'a, 'b> {
                 Ok(StructField {
                     span: name.span + hint.span,
                     name: name.lexeme,
-                    hint: hint,
+                    hint,
                 })
             },
         )?;
@@ -1123,7 +1123,7 @@ impl<'a, 'b> Parser<'a, 'b> {
 
         let end = self.prev_span()?;
         Ok(Decl {
-            span: name.span + end.clone(),
+            span: name.span + *end,
             kind,
             init,
         })
@@ -1149,7 +1149,7 @@ impl<'a, 'b> Parser<'a, 'b> {
 
     pub fn file(&mut self, id: FileId) -> ParseResult<File> {
         let mut file = File {
-            id: id,
+            id,
             declarations: vec![],
             directives: vec![],
         };
@@ -1228,7 +1228,7 @@ impl<'a, 'b> Parser<'a, 'b> {
         let end = if let Some(close) = close {
             self.expect(close)?.span
         } else {
-            self.prev_span()?.clone()
+            *self.prev_span()?
         };
 
         Ok((start + end, items))
@@ -1274,7 +1274,7 @@ impl<'a, 'b> Parser<'a, 'b> {
         let end = if let Some(close) = close {
             self.expect(close)?.span
         } else {
-            self.prev_span()?.clone()
+            *self.prev_span()?
         };
 
         Ok((start + end, items))
@@ -1334,10 +1334,10 @@ impl<'a, 'b> Parser<'a, 'b> {
                     self.bump()
                 } else {
                     Err(ParseError::ExpectedOne {
-                        got: it.kind.clone(),
+                        got: it.kind,
                         expected: tk,
                         src: self.named_source(),
-                        span: it.span.clone().into(),
+                        span: it.span.into(),
                     })
                 }
             }

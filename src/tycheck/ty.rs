@@ -418,3 +418,9 @@ impl TypeTable {
         self.intern_type(Type::INVALID)
     }
 }
+
+impl Default for TypeTable {
+    fn default() -> Self {
+        Self::new()
+    }
+}

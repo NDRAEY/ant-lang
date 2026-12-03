@@ -2,15 +2,22 @@ pub mod errors;
 pub mod source_map;
 
 use crate::{
+    codegen::llvm::CodeGenerator,
     ctxt::{
         errors::CompileError,
         source_map::{FileId, SourceMap},
     },
     lex::Lexer,
     parse::{Parser, ast},
-    resolve::{ResolveResults, Resolver},
+    resolve::{ResolveResults, ResolvedBuiltins, Resolver, hir::Program, symbol::SymbolTable},
     tycheck::{TypeCheckResults, TypeChecker},
     util::NoHashMap,
+};
+use inkwell::{
+    OptimizationLevel,
+    context::Context,
+    module::Module,
+    targets::{CodeModel, InitializationConfig, RelocMode, Target, TargetMachine},
 };
 use nohash_hasher::BuildNoHashHasher;
 use std::{fs, path::PathBuf, time::Instant};
@@ -40,13 +47,11 @@ impl CompileCtxt {
         let mut ids = Vec::new();
 
         for file in &self.input.files {
-            match fs::read_to_string(file) {
-                Ok(text) => {
-                    // Safety: `read_to_string` guarantees that path has file name
-                    let name = file.file_name().unwrap().to_string_lossy().to_string();
-                    ids.push(self.source_map.insert(name, text))
-                }
-                Err(err) => return Err(err.into()),
+            {
+                let text = fs::read_to_string(file)?;
+                // Safety: `read_to_string` guarantees that path has file name
+                let name = file.file_name().unwrap().to_string_lossy().to_string();
+                ids.push(self.source_map.insert(name, text))
             }
         }
 
@@ -61,8 +66,8 @@ impl CompileCtxt {
         for file_id in files {
             let source = self.source_map.get(file_id);
             let lines_processed = source.inner().lines().count();
-            let lexer = Lexer::new(&self, file_id, source.inner());
-            let mut parser = Parser::new(&self, file_id, lexer)?;
+            let lexer = Lexer::new(self, file_id, source.inner());
+            let mut parser = Parser::new(self, file_id, lexer)?;
 
             lines_counter += lines_processed as u64;
             result.insert(file_id, parser.file(file_id)?);
@@ -89,13 +94,14 @@ impl CompileCtxt {
 
     fn typecheck(
         &mut self,
-        resolve_results: ResolveResults,
+        program: Program,
+        builtins: &ResolvedBuiltins,
     ) -> Result<TypeCheckResults, CompileError> {
         let time_before = Instant::now();
-        let decls_amount = resolve_results.program.declarations.len();
+        let decls_amount = program.declarations.len();
 
-        let type_checker = TypeChecker::new(self, &resolve_results.builtins);
-        let result = type_checker.check_program(resolve_results.program)?;
+        let type_checker = TypeChecker::new(self, builtins);
+        let result = type_checker.check_program(program)?;
 
         let time_elapsed = time_before.elapsed().as_secs_f64();
         println!(
@@ -106,11 +112,49 @@ impl CompileCtxt {
         Ok(result)
     }
 
+    fn codegen<'llvm>(
+        &mut self,
+        typecheck_results: TypeCheckResults,
+        symbol_table: &SymbolTable,
+        ctxt: &'llvm Context,
+    ) -> Result<Module<'llvm>, CompileError> {
+        Target::initialize_all(&InitializationConfig::default());
+        let target_triple = TargetMachine::get_default_triple();
+        let target = Target::from_triple(&target_triple).unwrap();
+        let target_machine = target
+            .create_target_machine(
+                &target_triple,
+                "generic",
+                "",
+                OptimizationLevel::Default,
+                RelocMode::PIC,
+                CodeModel::Default,
+            )
+            .unwrap();
+        let target_data = target_machine.get_target_data();
+
+        let code_generator = CodeGenerator::new(
+            ctxt,
+            "test",
+            &typecheck_results.types_table,
+            symbol_table,
+            target_data,
+        );
+        Ok(code_generator.lower_program(typecheck_results.tir)?)
+    }
+
     pub fn compile(&mut self) -> Result<(), CompileError> {
         let files = self.read()?;
         let ast = self.parse(files)?;
         let resolve_results = self.resolve(ast.into_values().collect())?;
-        let _ = self.typecheck(resolve_results)?;
+        let typecheck_results =
+            self.typecheck(resolve_results.program, &resolve_results.builtins)?;
+
+        let ctxt = Context::create();
+        let module = self.codegen(typecheck_results, &resolve_results.symbol_table, &ctxt)?;
+
+        println!("{}", module.print_to_string().to_string());
+
         // todo!()
         Ok(())
     }

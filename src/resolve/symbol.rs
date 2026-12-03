@@ -35,3 +35,9 @@ impl SymbolTable {
         self.table[id.0 as usize]
     }
 }
+
+impl Default for SymbolTable {
+    fn default() -> Self {
+        Self::new()
+    }
+}
