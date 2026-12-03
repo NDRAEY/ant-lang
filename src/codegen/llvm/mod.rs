@@ -50,7 +50,6 @@ pub struct CodeGenerator<'llvm, 'a> {
     target_data: TargetData,
 
     types: &'a TypeTable,
-    symbols: &'a SymbolTable,
 
     ty_to_llvm: NoHashMap<TypeId, BasicTypeEnum<'llvm>>,
     sym_to_llvm: NoHashMap<SymbolId, PointerValue<'llvm>>,
@@ -65,7 +64,6 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         ctxt: &'llvm Context,
         module_name: &str,
         types: &'a TypeTable,
-        symbols: &'a SymbolTable,
         target_data: TargetData,
     ) -> Self {
         let module = ctxt.create_module(module_name);
@@ -77,7 +75,6 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             builder,
             target_data,
             types,
-            symbols,
             // Todo: specify the capacity to avoid unnecessary allocations
             ty_to_llvm: NoHashMap::with_hasher(BuildNoHashHasher::new()),
             sym_to_llvm: NoHashMap::with_hasher(BuildNoHashHasher::new()),

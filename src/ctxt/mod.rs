@@ -94,14 +94,13 @@ impl CompileCtxt {
 
     fn typecheck(
         &mut self,
-        program: Program,
-        builtins: &ResolvedBuiltins,
+        resolve_results: ResolveResults,
     ) -> Result<TypeCheckResults, CompileError> {
         let time_before = Instant::now();
-        let decls_amount = program.declarations.len();
+        let decls_amount = resolve_results.program.declarations.len();
 
-        let type_checker = TypeChecker::new(self, builtins);
-        let result = type_checker.check_program(program)?;
+        let type_checker = TypeChecker::new(self, &resolve_results.builtins);
+        let result = type_checker.check_program(resolve_results.program)?;
 
         let time_elapsed = time_before.elapsed().as_secs_f64();
         println!(
@@ -115,7 +114,6 @@ impl CompileCtxt {
     fn codegen<'llvm>(
         &mut self,
         typecheck_results: TypeCheckResults,
-        symbol_table: &SymbolTable,
         ctxt: &'llvm Context,
     ) -> Result<Module<'llvm>, CompileError> {
         Target::initialize_all(&InitializationConfig::default());
@@ -133,13 +131,8 @@ impl CompileCtxt {
             .unwrap();
         let target_data = target_machine.get_target_data();
 
-        let code_generator = CodeGenerator::new(
-            ctxt,
-            "test",
-            &typecheck_results.types_table,
-            symbol_table,
-            target_data,
-        );
+        let code_generator =
+            CodeGenerator::new(ctxt, "test", &typecheck_results.types_table, target_data);
         Ok(code_generator.lower_program(typecheck_results.tir)?)
     }
 
@@ -147,11 +140,10 @@ impl CompileCtxt {
         let files = self.read()?;
         let ast = self.parse(files)?;
         let resolve_results = self.resolve(ast.into_values().collect())?;
-        let typecheck_results =
-            self.typecheck(resolve_results.program, &resolve_results.builtins)?;
+        let typecheck_results = self.typecheck(resolve_results)?;
 
         let ctxt = Context::create();
-        let module = self.codegen(typecheck_results, &resolve_results.symbol_table, &ctxt)?;
+        let module = self.codegen(typecheck_results, &ctxt)?;
 
         println!("{}", module.print_to_string().to_string());
 
