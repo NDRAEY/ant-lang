@@ -6,8 +6,9 @@ use inkwell::{
     builder::Builder,
     context::Context,
     module::Module,
-    types::{BasicType, BasicTypeEnum},
-    values::{BasicValueEnum, FunctionValue, PointerValue},
+    targets::TargetData,
+    types::{BasicMetadataTypeEnum, BasicType, BasicTypeEnum, FunctionType},
+    values::{BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue, ValueKind},
 };
 use nohash_hasher::BuildNoHashHasher;
 use thin_vec::ThinVec;
@@ -17,7 +18,9 @@ use crate::{
     parse::ast::{BinOp, FieldAccess, Lit, UnOp},
     resolve::symbol::{SymbolId, SymbolTable},
     tycheck::{
-        tir::{DeferKind, Expr, ExprKind, StructFieldInit},
+        tir::{
+            Block, ConstDecl, ConstValue, DeferKind, Expr, ExprKind, ProcParam, StructFieldInit,
+        },
         ty::{
             StructId,
             Type::{self},
@@ -35,11 +38,13 @@ enum LlvmValue<'llvm> {
     Func(FunctionValue<'llvm>),
 }
 
+#[derive(Default)]
 pub struct LoopCtxt<'llvm> {
     break_block: BasicBlock<'llvm>,
     continue_block: BasicBlock<'llvm>,
 }
 
+#[derive(Default)]
 pub struct ScopeCtxt {
     defers: Vec<DeferKind>,
 }
@@ -48,6 +53,7 @@ pub struct CodeGenerator<'llvm, 'a> {
     ctxt: &'llvm Context,
     builder: Builder<'llvm>,
     module: Module<'llvm>,
+    target_data: TargetData,
 
     types: &'a TypeTable,
     symbols: &'a SymbolTable,
@@ -55,7 +61,7 @@ pub struct CodeGenerator<'llvm, 'a> {
     ty_to_llvm: NoHashMap<TypeId, BasicTypeEnum<'llvm>>,
     sym_to_llvm: NoHashMap<SymbolId, LlvmValue<'llvm>>,
 
-    current_function: Option<FunctionValue<'llvm>>,
+    functions: Vec<FunctionValue<'llvm>>,
     loops: Vec<LoopCtxt<'llvm>>,
     scopes: Vec<ScopeCtxt>,
 }
@@ -66,6 +72,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         module_name: &str,
         types: &'a TypeTable,
         symbols: &'a SymbolTable,
+        target_data: TargetData,
     ) -> Self {
         let module = ctxt.create_module(module_name);
         let builder = ctxt.create_builder();
@@ -74,12 +81,13 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             ctxt,
             module,
             builder,
+            target_data,
             types,
             symbols,
             // Todo: specify the capacity to avoid unnecessary allocations
             ty_to_llvm: NoHashMap::with_hasher(BuildNoHashHasher::new()),
             sym_to_llvm: NoHashMap::with_hasher(BuildNoHashHasher::new()),
-            current_function: None,
+            functions: Vec::new(),
             loops: Vec::new(),
             scopes: Vec::new(),
         }
@@ -90,10 +98,27 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
     }
 
     fn current_function(&mut self) -> FunctionValue<'llvm> {
-        self.current_function
+        *self
+            .functions
+            .last()
             .expect("bug: no current function in codegen")
     }
 
+    fn push_function(&mut self, function: FunctionValue<'llvm>) {
+        self.functions.push(function);
+    }
+
+    fn pop_function(&mut self) {
+        let _ = self.functions.pop();
+    }
+
+    fn push_scope(&mut self) {
+        self.scopes.push(ScopeCtxt::default());
+    }
+
+    fn pop_function(&mut self) {
+        let _ = self.functions.pop();
+    }
     fn lower_type(&mut self, id: TypeId) -> BasicTypeEnum<'llvm> {
         if let Some(ty) = self.ty_to_llvm.get(&id) {
             return *ty;
@@ -191,7 +216,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                     false,
                 )
                 .into(),
-            Lit::String(token) => todo!(),
+            Lit::String(_) => todo!(),
             // Todo: check for empty char
             Lit::Char(token) => self
                 .lower_type(ty)
@@ -227,7 +252,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 .into_struct_value();
         }
 
-        value.into()
+        Ok(value.into())
     }
 
     fn lower_array_expr(
@@ -247,7 +272,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 .into_array_value();
         }
 
-        value.into()
+        Ok(value.into())
     }
 
     fn lower_struct_expr(
@@ -274,7 +299,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 .into_struct_value();
         }
 
-        value.into()
+        Ok(value.into())
     }
 
     fn lower_int_bin_expr(
@@ -592,6 +617,56 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         })
     }
 
+    fn make_fn_type(&mut self, result: TypeId, params: &[TypeId]) -> FunctionType<'llvm> {
+        let params: Vec<BasicMetadataTypeEnum> = params
+            .into_iter()
+            .map(|p| self.lower_type(*p).into())
+            .collect::<Vec<_>>();
+
+        match self.types.get_type(result) {
+            Type::Void | Type::Never => self.ctxt.void_type().fn_type(&params, false),
+            _ => self.lower_type(result).fn_type(&params, false),
+        }
+    }
+
+    fn lower_call(
+        &mut self,
+        value: Box<Expr>,
+        args: ThinVec<Expr>,
+    ) -> CodegenResult<Option<BasicValueEnum<'llvm>>> {
+        let callee_ty = value.ty;
+
+        let value = self.lower_place(*value)?;
+        let args = args
+            .into_iter()
+            .map(|a| {
+                self.lower_expr(a)
+                    .map(|v| v.expect("bug: no value for function argument").into())
+            })
+            .collect::<CodegenResult<Vec<BasicMetadataValueEnum>>>()?;
+
+        let callee_ty = match self.types.get_type(callee_ty) {
+            Type::Proc { params, result } => self.make_fn_type(*result, &params),
+            _ => unreachable!(),
+        };
+
+        match self
+            .builder
+            .build_indirect_call(callee_ty, value, &args, "indirect_call")?
+            .try_as_basic_value()
+        {
+            ValueKind::Basic(value) => Ok(Some(value)),
+            ValueKind::Instruction(_) => Ok(None),
+        }
+    }
+
+    fn lower_size_of_expr(&mut self, ty: TypeId) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let ty = self.lower_type(ty);
+        let size = self.target_data.get_abi_size(&ty);
+
+        Ok(self.ctxt.i64_type().const_int(size, false).into())
+    }
+
     fn lower_expr(&mut self, expr: Expr) -> CodegenResult<Option<BasicValueEnum<'llvm>>> {
         match expr.kind {
             ExprKind::Lit(lit) => Ok(Some(self.lower_lit(lit, expr.ty))),
@@ -602,13 +677,13 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             }
             ExprKind::Bin { lhs, rhs, op } => Ok(Some(self.lower_bin_expr(expr.ty, lhs, rhs, op)?)),
             ExprKind::Un { value, op } => Ok(Some(self.lower_un_expr(value, op)?)),
-            ExprKind::Cast { value, ty } => todo!(),
-            ExprKind::Id(symbol_id) => todo!(),
-            ExprKind::Field { value, kind } => todo!(),
-            ExprKind::IntrinsicField { value, field } => todo!(),
-            ExprKind::Index { value, index } => todo!(),
-            ExprKind::Call { value, args } => todo!(),
-            ExprKind::SizeOf(type_id) => todo!(),
+            ExprKind::Cast { value, ty } => Ok(Some(self.lower_cast_expr(value, ty)?)),
+            ExprKind::Id(_)
+            | ExprKind::Field { .. }
+            | ExprKind::IntrinsicField { .. }
+            | ExprKind::Index { .. } => Ok(Some(self.lower_place(expr)?.into())),
+            ExprKind::Call { value, args } => self.lower_call(value, args),
+            ExprKind::SizeOf(ty) => Ok(Some(self.lower_size_of_expr(ty)?)),
             ExprKind::Proc {
                 params,
                 result,
@@ -677,6 +752,40 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 self.builder.build_store(tmp, value)?;
                 Ok(tmp)
             }
+        }
+    }
+
+    fn lower_block(&mut self, block: Block) -> CodegenResult<()> {}
+
+    fn lower_proc(
+        &mut self,
+        sym: SymbolId,
+        params: Vec<ProcParam>,
+        result: TypeId,
+        block: Block,
+    ) -> CodegenResult<()> {
+        let param_tys = params.iter().map(|p| p.ty).collect::<Vec<_>>();
+        let fn_type = self.make_fn_type(result, &param_tys);
+
+        let function = self.module.add_function(&format!("{sym:?}"), fn_type, None);
+        self.push_function(function);
+        self.lower_block(block)?;
+        self.pop_function();
+    }
+
+    fn lower_const_decl(&mut self, const_decl: ConstDecl) -> CodegenResult<()> {
+        match const_decl.value {
+            ConstValue::Proc {
+                params,
+                result,
+                block,
+            } => todo!(),
+            ConstValue::ExternalProc {
+                name,
+                params,
+                result,
+            } => todo!(),
+            _ => {}
         }
     }
 }
