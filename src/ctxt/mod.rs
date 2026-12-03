@@ -9,7 +9,7 @@ use crate::{
     },
     lex::Lexer,
     parse::{Parser, ast},
-    resolve::{ResolveResults, ResolvedBuiltins, Resolver, hir::Program, symbol::SymbolTable},
+    resolve::{ResolveResults, Resolver},
     tycheck::{TypeCheckResults, TypeChecker},
     util::NoHashMap,
 };

@@ -1,8 +1,11 @@
-use crate::ctxt::source_map::FileId;
+use crate::{ctxt::source_map::FileId, impl_display_for_id, impl_no_hash};
+use std::fmt::Display;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SymbolId(u32);
-impl nohash_hasher::IsEnabled for SymbolId {}
+
+impl_no_hash!(SymbolId);
+impl_display_for_id!(SymbolId);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SymbolKind {

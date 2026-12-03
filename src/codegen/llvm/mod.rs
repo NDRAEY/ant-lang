@@ -1,22 +1,9 @@
 pub mod errors;
 
-use inkwell::{
-    AddressSpace,
-    basic_block::BasicBlock,
-    builder::Builder,
-    context::Context,
-    module::Module,
-    targets::TargetData,
-    types::{BasicMetadataTypeEnum, BasicType, BasicTypeEnum, FunctionType},
-    values::{BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue, ValueKind},
-};
-use nohash_hasher::BuildNoHashHasher;
-use thin_vec::ThinVec;
-
 use crate::{
     codegen::llvm::errors::CodegenError,
     parse::ast::{AssignOp, BinOp, FieldAccess, Lit, UnOp},
-    resolve::symbol::{SymbolId, SymbolTable},
+    resolve::symbol::SymbolId,
     tycheck::{
         tir::{
             Block, ConstDecl, ConstValue, Decl, DeclKind, DeferKind, Expr, ExprKind, ProcParam,
@@ -30,6 +17,18 @@ use crate::{
     },
     util::NoHashMap,
 };
+use inkwell::{
+    AddressSpace,
+    basic_block::BasicBlock,
+    builder::Builder,
+    context::Context,
+    module::Module,
+    targets::TargetData,
+    types::{BasicMetadataTypeEnum, BasicType, BasicTypeEnum, FunctionType},
+    values::{BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue, ValueKind},
+};
+use nohash_hasher::BuildNoHashHasher;
+use thin_vec::ThinVec;
 
 pub type CodegenResult<T> = Result<T, CodegenError>;
 
@@ -82,10 +81,6 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             loops: Vec::new(),
             scopes: Vec::new(),
         }
-    }
-
-    fn name_for_sym(&self, sym: SymbolId) -> String {
-        format!("{sym:?}")
     }
 
     fn empty_struct_type(&mut self) -> BasicTypeEnum<'llvm> {
@@ -174,9 +169,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             }
             Type::Struct(struct_id) => {
                 // Note: an opaque first, because struct body can infer itself
-                let struct_ = self
-                    .ctxt
-                    .opaque_struct_type(&format!("struct_{struct_id:?}"));
+                let struct_ = self.ctxt.opaque_struct_type(&format!("struct_{struct_id}"));
 
                 let fields = self
                     .types
@@ -858,14 +851,16 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         let param_tys = params.iter().map(|p| p.ty).collect::<Vec<_>>();
         let fn_type = self.make_fn_type(result, &param_tys);
 
-        let function = self.module.add_function(&format!("{sym:?}"), fn_type, None);
+        let function = self
+            .module
+            .add_function(&format!("proc_{sym}"), fn_type, None);
 
         let entry = self.ctxt.append_basic_block(function, "entry");
         self.builder.position_at_end(entry);
 
         for param in params {
             let ty = self.lower_type(param.ty);
-            let var = self.builder.build_alloca(ty, &format!("{:?}", param.sym))?;
+            let var = self.builder.build_alloca(ty, &param.sym.to_string())?;
             self.sym_to_llvm.insert(param.sym, var);
         }
 
@@ -892,15 +887,12 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         }
     }
 
-    fn lower_var_decl(&mut self, var_decl: VarDecl) -> CodegenResult<()> {
-        if self.current_function_opt().is_none() {
-            return Ok(());
-        }
-
-        let ty = self.lower_type(var_decl.ty);
+    fn lower_local_var_decl(&mut self, var_decl: VarDecl) -> CodegenResult<()> {
+        let var_ty = self.lower_type(var_decl.ty);
         let var = self
             .builder
-            .build_alloca(ty, &self.name_for_sym(var_decl.sym))?;
+            .build_alloca(var_ty, &format!("var_{}", var_decl.sym))?;
+
         self.sym_to_llvm.insert(var_decl.sym, var);
 
         match var_decl.value {
@@ -917,6 +909,14 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         }
 
         Ok(())
+    }
+
+    fn lower_var_decl(&mut self, var_decl: VarDecl) -> CodegenResult<()> {
+        if self.current_function_opt().is_some() {
+            self.lower_local_var_decl(var_decl)
+        } else {
+            todo!()
+        }
     }
 
     fn lower_decl(&mut self, decl: Decl) -> CodegenResult<()> {

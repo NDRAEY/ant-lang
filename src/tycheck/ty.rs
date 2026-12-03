@@ -1,18 +1,23 @@
+use crate::{impl_display_for_id, impl_no_hash, lex::span::Span, resolve::symbol::SymbolId};
 use std::fmt::Display;
-
-use nohash_hasher::IsEnabled;
-
-use crate::{lex::span::Span, resolve::symbol::SymbolId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TypeId(u32);
-impl IsEnabled for TypeId {}
+
+impl_no_hash!(TypeId);
+impl_display_for_id!(TypeId);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StructId(u32);
 
+impl_no_hash!(StructId);
+impl_display_for_id!(StructId);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EnumId(u32);
+
+impl_no_hash!(EnumId);
+impl_display_for_id!(EnumId);
 
 #[derive(Debug, Clone, Eq)]
 pub enum Type {
