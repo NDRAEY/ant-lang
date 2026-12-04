@@ -630,6 +630,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         let callee_ty = value.ty;
 
         let value = self.lower_place(*value)?;
+
         let args = args
             .into_iter()
             .map(|a| {
@@ -697,7 +698,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             ExprKind::Id(id) => Ok(*self
                 .sym_to_llvm
                 .get(&id)
-                .expect("bug: no llvm type for symbol")),
+                .expect(&format!("bug: no llvm type for symbol `{id}`"))),
             ExprKind::Field { value, kind } => match kind {
                 FieldAccess::Name(name) => {
                     let struct_ty = self.lower_type(value.ty).into_struct_type();
@@ -782,16 +783,71 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
         self.builder.position_at_end(then_bb);
         self.lower_block(then)?;
-        self.builder.build_unconditional_branch(continue_bb)?;
+        if !self.is_terminated() {
+            self.builder.build_unconditional_branch(continue_bb)?;
+        }
 
         if let Some(else_) = else_ {
             self.builder.position_at_end(else_bb);
             self.lower_stmt(*else_)?;
-            self.builder.build_unconditional_branch(continue_bb)?;
+            if !self.is_terminated() {
+                self.builder.build_unconditional_branch(continue_bb)?;
+            }
         }
 
         self.builder.position_at_end(continue_bb);
         Ok(())
+    }
+
+    fn lower_while_stmt(&mut self, condition: Expr, block: Block) -> CodegenResult<()> {
+        let loop_bb = self.new_block("loop_block");
+        let continue_bb = self.new_block("continue_block");
+
+        let condition_value = self
+            .lower_expr(condition.clone())?
+            .expect("bug: no value for condition")
+            .into_int_value();
+        if !self.is_terminated() {
+            self.builder
+                .build_conditional_branch(condition_value, loop_bb, continue_bb)
+                .unwrap();
+        }
+
+        self.builder.position_at_end(loop_bb);
+        self.lower_block(block)?;
+        let condition_value = self
+            .lower_expr(condition.clone())?
+            .expect("bug: no value for condition")
+            .into_int_value();
+        if !self.is_terminated() {
+            self.builder
+                .build_conditional_branch(condition_value, loop_bb, continue_bb)
+                .unwrap();
+        }
+
+        self.builder.position_at_end(continue_bb);
+        Ok(())
+    }
+
+    fn lower_return_stmt(&mut self, value: Option<Expr>) -> CodegenResult<()> {
+        match value {
+            Some(value) => {
+                let value = self
+                    .lower_expr(value)?
+                    .expect("bug: no value for return expr");
+
+                self.insert_defers_execution_shim()?;
+                self.builder.build_return(Some(&value))?;
+
+                Ok(())
+            }
+            None => {
+                self.insert_defers_execution_shim()?;
+                self.builder.build_return(None)?;
+
+                Ok(())
+            }
+        }
     }
 
     fn lower_stmt(&mut self, stmt: Stmt) -> CodegenResult<()> {
@@ -803,10 +859,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 then,
                 else_,
             } => self.lower_if_stmt(condition, then, else_),
-            StmtKind::While {
-                condition: _,
-                block: _,
-            } => todo!(),
+            StmtKind::While { condition, block } => self.lower_while_stmt(condition, block),
             StmtKind::For {
                 init: _,
                 condition: _,
@@ -814,7 +867,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 block: _,
             } => todo!(),
             StmtKind::Block(block) => self.lower_block(block),
-            StmtKind::Return(_expr) => todo!(),
+            StmtKind::Return(value) => self.lower_return_stmt(value),
             StmtKind::Defer(_defer_kind) => todo!(),
             StmtKind::Break => todo!(),
             StmtKind::Continue => todo!(),
@@ -823,6 +876,19 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 Ok(())
             }
         }
+    }
+
+    fn insert_defers_execution_shim(&mut self) -> CodegenResult<()> {
+        for defer in self.current_scope().defers.clone() {
+            match defer {
+                DeferKind::Single(stmt) => self.lower_stmt(*stmt)?,
+                DeferKind::Block(block) => {
+                    self.lower_block(block)?;
+                }
+            }
+        }
+
+        Ok(())
     }
 
     fn lower_block(&mut self, block: Block) -> CodegenResult<()> {
@@ -836,13 +902,8 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             self.lower_stmt(stmt)?;
         }
 
-        for defer in self.current_scope().defers.clone() {
-            match defer {
-                DeferKind::Single(stmt) => self.lower_stmt(*stmt)?,
-                DeferKind::Block(block) => {
-                    self.lower_block(block)?;
-                }
-            }
+        if !self.is_terminated() {
+            self.insert_defers_execution_shim()?;
         }
 
         self.pop_scope();
@@ -863,24 +924,42 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
         let function = self.module.add_function(&name, fn_type, None);
 
+        self.sym_to_llvm
+            .insert(sym, function.as_global_value().as_pointer_value());
+
+        let saved_block = self.builder.get_insert_block();
+
         let entry = self.ctxt.append_basic_block(function, "entry");
         self.builder.position_at_end(entry);
 
-        for param in params {
+        self.push_function(function);
+
+        for (i, param) in params.into_iter().enumerate() {
             let ty = self.lower_type(param.ty);
-            let var = self.builder.build_alloca(ty, &param.sym.to_string())?;
-            self.sym_to_llvm.insert(param.sym, var);
+
+            let ptr = self.builder.build_alloca(ty, &param.sym.to_string())?;
+            let value = self
+                .current_function()
+                .get_nth_param(i as u32)
+                .expect("bug: no value for param given");
+
+            self.builder.build_store(ptr, value)?;
+            self.sym_to_llvm.insert(param.sym, ptr);
         }
 
-        self.push_function(function);
         self.lower_block(block)?;
         if !self.is_terminated() {
-            self.builder.build_return(None)?;
+            if matches!(self.types.get_type(result), Type::Void) {
+                self.builder.build_return(None)?;
+            } else {
+                self.builder.build_unreachable()?;
+            }
         }
         self.pop_function();
 
-        self.sym_to_llvm
-            .insert(sym, function.as_global_value().as_pointer_value());
+        if let Some(saved_block) = saved_block {
+            self.builder.position_at_end(saved_block);
+        }
 
         Ok(())
     }
