@@ -1678,7 +1678,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     .map(|(p, ty)| tir::ProcParam {
                         span: p.span,
                         name: p.name,
-                        sym,
+                        sym: p.sym,
                         ty,
                     })
                     .collect(),

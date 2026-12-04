@@ -1,5 +1,13 @@
 print_i32 :: extern "print_i32" |a: s32|;
 
+fib :: |n: s32| -> s32 {
+    if n <= 1 {
+        return n;
+    } else {
+        return fib(n - 1) + fib(n - 2);
+    }
+}
+
 main :: || {
-    print_i32(11 ^ 7);
+    print_i32(fib(35));
 }

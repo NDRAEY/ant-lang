@@ -2,7 +2,7 @@ pub mod errors;
 pub mod source_map;
 
 use crate::{
-    codegen::llvm::{CodeGenerator, CodegenResult, CodegenResults},
+    codegen::llvm::{CodeGenerator, CodegenResults},
     ctxt::{
         errors::CompileError,
         source_map::{FileId, SourceMap},
@@ -107,6 +107,7 @@ impl CompileCtxt {
             "Typechecked {} declarations in {}s",
             decls_amount, time_elapsed
         );
+        println!("{:#?}", result.tir);
 
         Ok(result)
     }
@@ -134,6 +135,8 @@ impl CompileCtxt {
         let code_generator =
             CodeGenerator::new(ctxt, "test", &typecheck_results.types_table, target_data);
         let module = code_generator.lower_program(typecheck_results.tir)?;
+
+        println!("{}", module.print_to_string().to_string());
 
         module.verify()?;
 
