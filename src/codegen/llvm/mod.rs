@@ -22,8 +22,8 @@ use inkwell::{
     basic_block::BasicBlock,
     builder::Builder,
     context::Context,
-    module::Module,
-    targets::TargetData,
+    module::{Linkage, Module},
+    targets::{TargetData, TargetMachine},
     types::{BasicMetadataTypeEnum, BasicType, BasicTypeEnum, FunctionType},
     values::{BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue, ValueKind},
 };
@@ -31,6 +31,11 @@ use nohash_hasher::BuildNoHashHasher;
 use thin_vec::ThinVec;
 
 pub type CodegenResult<T> = Result<T, CodegenError>;
+
+pub struct CodegenResults<'llvm> {
+    pub machine: TargetMachine,
+    pub module: Module<'llvm>,
+}
 
 pub struct LoopCtxt<'llvm> {
     break_block: BasicBlock<'llvm>,
@@ -169,7 +174,8 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             }
             Type::Struct(struct_id) => {
                 // Note: an opaque first, because struct body can infer itself
-                let struct_ = self.ctxt.opaque_struct_type(&format!("struct_{struct_id}"));
+                let struct_name = &self.types.get_struct(*struct_id).name;
+                let struct_ = self.ctxt.opaque_struct_type(&struct_name);
 
                 let fields = self
                     .types
@@ -812,7 +818,10 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             StmtKind::Defer(_defer_kind) => todo!(),
             StmtKind::Break => todo!(),
             StmtKind::Continue => todo!(),
-            StmtKind::Expr(_expr) => todo!(),
+            StmtKind::Expr(expr) => {
+                let _ = self.lower_expr(expr);
+                Ok(())
+            }
         }
     }
 
@@ -843,6 +852,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
     fn lower_proc(
         &mut self,
+        name: String,
         sym: SymbolId,
         params: Vec<ProcParam>,
         result: TypeId,
@@ -851,9 +861,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         let param_tys = params.iter().map(|p| p.ty).collect::<Vec<_>>();
         let fn_type = self.make_fn_type(result, &param_tys);
 
-        let function = self
-            .module
-            .add_function(&format!("proc_{sym}"), fn_type, None);
+        let function = self.module.add_function(&name, fn_type, None);
 
         let entry = self.ctxt.append_basic_block(function, "entry");
         self.builder.position_at_end(entry);
@@ -866,7 +874,33 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
         self.push_function(function);
         self.lower_block(block)?;
+        if !self.is_terminated() {
+            self.builder.build_return(None)?;
+        }
         self.pop_function();
+
+        self.sym_to_llvm
+            .insert(sym, function.as_global_value().as_pointer_value());
+
+        Ok(())
+    }
+
+    fn lower_extern_proc(
+        &mut self,
+        sym: SymbolId,
+        extern_name: String,
+        params: Vec<ProcParam>,
+        result: TypeId,
+    ) -> CodegenResult<()> {
+        let param_tys = params.iter().map(|p| p.ty).collect::<Vec<_>>();
+        let fn_type = self.make_fn_type(result, &param_tys);
+
+        let function = self
+            .module
+            .add_function(&extern_name, fn_type, Some(Linkage::External));
+
+        self.sym_to_llvm
+            .insert(sym, function.as_global_value().as_pointer_value());
 
         Ok(())
     }
@@ -877,12 +911,12 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 params,
                 result,
                 block,
-            } => self.lower_proc(const_decl.sym, params, result, block),
+            } => self.lower_proc(const_decl.name, const_decl.sym, params, result, block),
             ConstValue::ExternalProc {
-                name: _,
-                params: _,
-                result: _,
-            } => todo!(),
+                name,
+                params,
+                result,
+            } => self.lower_extern_proc(const_decl.sym, name, params, result),
             _ => Ok(()),
         }
     }

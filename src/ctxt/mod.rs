@@ -2,12 +2,13 @@ pub mod errors;
 pub mod source_map;
 
 use crate::{
-    codegen::llvm::CodeGenerator,
+    codegen::llvm::{CodeGenerator, CodegenResult, CodegenResults},
     ctxt::{
         errors::CompileError,
         source_map::{FileId, SourceMap},
     },
     lex::Lexer,
+    link::{LinkResults, Linkage, Linker},
     parse::{Parser, ast},
     resolve::{ResolveResults, Resolver},
     tycheck::{TypeCheckResults, TypeChecker},
@@ -16,7 +17,6 @@ use crate::{
 use inkwell::{
     OptimizationLevel,
     context::Context,
-    module::Module,
     targets::{CodeModel, InitializationConfig, RelocMode, Target, TargetMachine},
 };
 use nohash_hasher::BuildNoHashHasher;
@@ -115,7 +115,7 @@ impl CompileCtxt {
         &mut self,
         typecheck_results: TypeCheckResults,
         ctxt: &'llvm Context,
-    ) -> Result<Module<'llvm>, CompileError> {
+    ) -> Result<CodegenResults<'llvm>, CompileError> {
         Target::initialize_all(&InitializationConfig::default());
         let target_triple = TargetMachine::get_default_triple();
         let target = Target::from_triple(&target_triple).unwrap();
@@ -133,7 +133,29 @@ impl CompileCtxt {
 
         let code_generator =
             CodeGenerator::new(ctxt, "test", &typecheck_results.types_table, target_data);
-        Ok(code_generator.lower_program(typecheck_results.tir)?)
+        let module = code_generator.lower_program(typecheck_results.tir)?;
+
+        module.verify()?;
+
+        let results = CodegenResults {
+            machine: target_machine,
+            module,
+        };
+
+        Ok(results)
+    }
+
+    fn link<'llvm>(
+        &mut self,
+        codegen_results: CodegenResults<'llvm>,
+    ) -> Result<LinkResults, CompileError> {
+        let linkage = Linkage::new(
+            Linker::Clang,
+            codegen_results.module,
+            codegen_results.machine,
+        );
+
+        Ok(linkage.link(&self.input.linker_flags)?)
     }
 
     pub fn compile(&mut self) -> Result<(), CompileError> {
@@ -143,9 +165,9 @@ impl CompileCtxt {
         let typecheck_results = self.typecheck(resolve_results)?;
 
         let ctxt = Context::create();
-        let module = self.codegen(typecheck_results, &ctxt)?;
+        let codegen_results = self.codegen(typecheck_results, &ctxt)?;
 
-        println!("{}", module.print_to_string().to_string());
+        self.link(codegen_results)?;
 
         // todo!()
         Ok(())

@@ -904,14 +904,12 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     },
                     ty: field.ty,
                 }),
-                None => {
-                    Err(TypeCheckError::UnknownStructField {
-                        field: field.to_owned(),
-                        struct_: self.type_table.get_struct(struct_id).name.clone(),
-                        src: self.named_source(span.file),
-                        span: span.span,
-                    })
-                }
+                None => Err(TypeCheckError::UnknownStructField {
+                    field: field.to_owned(),
+                    struct_: self.type_table.get_struct(struct_id).name.clone(),
+                    src: self.named_source(span.file),
+                    span: span.span,
+                }),
             },
             other => match self.try_find_field_intrinsic_and_its_type(&other, field) {
                 Some((field, ty)) => Ok(tir::Expr {
@@ -922,13 +920,11 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     },
                     ty,
                 }),
-                None => {
-                    Err(TypeCheckError::NotAStructValue {
-                        ty: other.to_string(&self.type_table),
-                        src: self.named_source(span.file),
-                        span: span.span,
-                    })
-                }
+                None => Err(TypeCheckError::NotAStructValue {
+                    ty: other.to_string(&self.type_table),
+                    src: self.named_source(span.file),
+                    span: span.span,
+                }),
             },
         }
     }
@@ -949,16 +945,14 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 },
                 ty: *inner,
             }),
-            _ => {
-                Err(TypeCheckError::InvalidDerefOp {
-                    ty: self
-                        .type_table
-                        .get_type(value.ty)
-                        .to_string(&self.type_table),
-                    src: self.named_source(span.file),
-                    span: span.span,
-                })
-            }
+            _ => Err(TypeCheckError::InvalidDerefOp {
+                ty: self
+                    .type_table
+                    .get_type(value.ty)
+                    .to_string(&self.type_table),
+                src: self.named_source(span.file),
+                span: span.span,
+            }),
         }
     }
 
@@ -1336,17 +1330,19 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         // 1) Register all constants
         for stmt in &block.stmts {
             if let hir::StmtKind::Decl(decl) = &stmt.kind
-                && let hir::DeclKind::Const(constant) = &decl.kind {
-                    self.register_const_decl(decl.span, constant)?;
-                }
+                && let hir::DeclKind::Const(constant) = &decl.kind
+            {
+                self.register_const_decl(decl.span, constant)?;
+            }
         }
 
         // 2) Infer all constant inner types
         for stmt in &block.stmts {
             if let hir::StmtKind::Decl(decl) = &stmt.kind
-                && let hir::DeclKind::Const(constant) = &decl.kind {
-                    self.infer_const_decl(constant)?;
-                }
+                && let hir::DeclKind::Const(constant) = &decl.kind
+            {
+                self.infer_const_decl(constant)?;
+            }
         }
 
         // 3) Typecheck bodies and other statements
@@ -1570,6 +1566,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
     fn check_struct_const_decl(
         &mut self,
+        name: String,
         sym: SymbolId,
         fields: Vec<hir::StructField>,
     ) -> TypeCheckResult<tir::ConstDecl> {
@@ -1585,6 +1582,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let struct_ = self.type_table.get_struct(struct_id);
 
         Ok(tir::ConstDecl {
+            name,
             sym,
             ty: *type_id,
             value: tir::ConstValue::Struct {
@@ -1603,6 +1601,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
     fn check_enum_const_decl(
         &mut self,
+        name: String,
         sym: SymbolId,
         members: Vec<hir::EnumMember>,
     ) -> TypeCheckResult<tir::ConstDecl> {
@@ -1639,6 +1638,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             .collect::<TypeCheckResult<_>>()?;
 
         Ok(tir::ConstDecl {
+            name,
             sym,
             ty: type_id,
             value: tir::ConstValue::Enum { repr, members },
@@ -1648,6 +1648,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     fn check_proc_const_decl(
         &mut self,
         span: Span,
+        name: String,
         sym: SymbolId,
         params: Vec<hir::ProcParam>,
         block: hir::Block,
@@ -1667,6 +1668,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
         self.push_function_ctxt(span, result_ty);
         let decl = tir::ConstDecl {
+            name,
             sym,
             ty: type_id,
             value: tir::ConstValue::Proc {
@@ -1691,8 +1693,9 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
     fn check_extern_proc_const_decl(
         &mut self,
-        sym: SymbolId,
         name: String,
+        sym: SymbolId,
+        extern_name: String,
         params: Vec<hir::ProcParam>,
     ) -> TypeCheckResult<tir::ConstDecl> {
         let type_id = *self
@@ -1709,10 +1712,11 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         }
 
         Ok(tir::ConstDecl {
+            name,
             sym,
             ty: type_id,
             value: tir::ConstValue::ExternalProc {
-                name,
+                name: extern_name,
                 params: params
                     .into_iter()
                     .zip(param_tys)
@@ -1730,6 +1734,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
     fn check_value_const_decl(
         &mut self,
+        name: String,
         sym: SymbolId,
         hint: Option<hir::TypeHint>,
         expr: hir::Expr,
@@ -1760,6 +1765,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         };
 
         Ok(tir::ConstDecl {
+            name,
             sym,
             ty: expr.ty,
             value: tir::ConstValue::Value(expr),
@@ -1773,19 +1779,19 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     ) -> TypeCheckResult<tir::ConstDecl> {
         match constant.value {
             hir::ConstValue::Struct { fields } => {
-                self.check_struct_const_decl(constant.sym, fields)
+                self.check_struct_const_decl(constant.name, constant.sym, fields)
             }
             hir::ConstValue::Enum { members, .. } => {
-                self.check_enum_const_decl(constant.sym, members)
+                self.check_enum_const_decl(constant.name, constant.sym, members)
             }
             hir::ConstValue::Proc { params, block, .. } => {
-                self.check_proc_const_decl(span, constant.sym, params, block)
+                self.check_proc_const_decl(span, constant.name, constant.sym, params, block)
             }
             hir::ConstValue::ExternalProc { name, params, .. } => {
-                self.check_extern_proc_const_decl(constant.sym, name, params)
+                self.check_extern_proc_const_decl(constant.name, constant.sym, name, params)
             }
             hir::ConstValue::Value(expr) => {
-                self.check_value_const_decl(constant.sym, constant.hint, expr)
+                self.check_value_const_decl(constant.name, constant.sym, constant.hint, expr)
             }
         }
     }
@@ -1815,6 +1821,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 self.symbol_types.insert(var.sym, value.ty);
 
                 Ok(tir::VarDecl {
+                    name: var.name,
                     sym: var.sym,
                     ty: value.ty,
                     value: Some(value),
@@ -1834,6 +1841,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 self.symbol_types.insert(var.sym, ty);
 
                 Ok(tir::VarDecl {
+                    name: var.name,
                     sym: var.sym,
                     ty,
                     value: None,
