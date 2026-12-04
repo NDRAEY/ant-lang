@@ -1,9 +1,5 @@
-A :: struct {
-    apples: s32
-}
+print_i32 :: extern "print_i32" |a: s32|;
 
 main :: || {
-    a := A.{apples = 15};
-    b := &a;
-    c := b.*;
+    print_i32(11 ^ 7);
 }

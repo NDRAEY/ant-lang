@@ -1,7 +1,8 @@
 use crate::{
-    codegen::llvm::errors::CodegenError, lex::errors::LexError, parse::errors::ParseError,
-    resolve::errors::ResolveError, tycheck::errors::TypeCheckError,
+    codegen::llvm::errors::CodegenError, lex::errors::LexError, link::errors::LinkError,
+    parse::errors::ParseError, resolve::errors::ResolveError, tycheck::errors::TypeCheckError,
 };
+use inkwell::support::LLVMString;
 use miette::Diagnostic;
 use std::io;
 use thiserror::Error;
@@ -24,6 +25,10 @@ pub enum CompileError {
     #[error(transparent)]
     #[diagnostic(transparent)]
     Codegen(#[from] CodegenError),
+    #[error(transparent)]
+    Llvm(#[from] LLVMString),
+    #[error(transparent)]
+    Link(#[from] LinkError),
     #[error(transparent)]
     IO(#[from] io::Error),
 }

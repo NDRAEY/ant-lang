@@ -186,6 +186,7 @@ pub enum ConstValue {
 }
 #[derive(Clone, Debug)]
 pub struct ConstDecl {
+    pub name: String,
     pub sym: SymbolId,
     pub ty: TypeId,
     pub value: ConstValue,
@@ -193,6 +194,7 @@ pub struct ConstDecl {
 
 #[derive(Clone, Debug)]
 pub struct VarDecl {
+    pub name: String,
     pub sym: SymbolId,
     pub ty: TypeId,
     pub value: Option<Expr>,
