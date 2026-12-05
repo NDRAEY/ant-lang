@@ -1,5 +1,7 @@
 pub mod errors;
 
+use std::any::Any;
+
 use crate::{
     codegen::llvm::errors::CodegenError,
     parse::ast::{AssignOp, BinOp, FieldAccess, Lit, UnOp},
@@ -44,13 +46,20 @@ pub struct CodegenResults<'llvm> {
 
 #[derive(Debug, Clone, Copy)]
 pub struct LoopCtxt<'llvm> {
+    scope_depth: usize,
     break_block: BasicBlock<'llvm>,
     continue_block: BasicBlock<'llvm>,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct ScopeCtxt {
     defers: Vec<DeferKind>,
+}
+
+pub struct FunctionCtxt<'llvm> {
+    scopes: Vec<ScopeCtxt>,
+    loops: Vec<LoopCtxt<'llvm>>,
+    value: FunctionValue<'llvm>,
 }
 
 pub struct CodeGenerator<'llvm, 'a> {
@@ -64,9 +73,7 @@ pub struct CodeGenerator<'llvm, 'a> {
     ty_to_llvm: NoHashMap<TypeId, BasicTypeEnum<'llvm>>,
     sym_to_llvm: NoHashMap<SymbolId, SymbolValue<'llvm>>,
 
-    functions: Vec<FunctionValue<'llvm>>,
-    loops: Vec<LoopCtxt<'llvm>>,
-    scopes: Vec<ScopeCtxt>,
+    functions: Vec<FunctionCtxt<'llvm>>,
 }
 
 impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
@@ -91,8 +98,6 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             ),
             sym_to_llvm: NoHashMap::with_hasher(BuildNoHashHasher::new()),
             functions: Vec::new(),
-            loops: Vec::new(),
-            scopes: Vec::new(),
         }
     }
 
@@ -100,19 +105,25 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         self.ctxt.struct_type(&[], false).into()
     }
 
-    fn current_function_opt(&self) -> Option<FunctionValue<'llvm>> {
-        self.functions.last().copied()
+    fn has_current_function(&self) -> bool {
+        self.functions.len() > 0
     }
 
-    fn current_function(&self) -> FunctionValue<'llvm> {
-        *self
-            .functions
+    fn current_function(&self) -> &FunctionCtxt<'llvm> {
+        self.functions
             .last()
             .expect("bug: no current function in codegen")
     }
 
+    fn current_function_mut(&mut self) -> &mut FunctionCtxt<'llvm> {
+        self.functions
+            .last_mut()
+            .expect("bug: no current function in codegen")
+    }
+
     fn new_block(&self, name: &str) -> BasicBlock<'llvm> {
-        self.ctxt.append_basic_block(self.current_function(), name)
+        self.ctxt
+            .append_basic_block(self.current_function().value, name)
     }
 
     fn is_terminated(&self) -> bool {
@@ -126,7 +137,11 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
     }
 
     fn push_function(&mut self, function: FunctionValue<'llvm>) {
-        self.functions.push(function);
+        self.functions.push(FunctionCtxt {
+            scopes: Vec::new(),
+            loops: Vec::new(),
+            value: function,
+        });
     }
 
     fn pop_function(&mut self) {
@@ -134,38 +149,52 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
     }
 
     fn current_scope(&self) -> &ScopeCtxt {
-        self.scopes
+        self.current_function()
+            .scopes
             .last()
             .expect("bug: no current scope in codegen")
     }
 
     fn current_scope_mut(&mut self) -> &mut ScopeCtxt {
-        self.scopes
+        self.current_function_mut()
+            .scopes
             .last_mut()
             .expect("bug: no current scope in codegen")
     }
 
     fn push_scope(&mut self) {
-        self.scopes.push(ScopeCtxt::default());
+        self.current_function_mut()
+            .scopes
+            .push(ScopeCtxt::default());
     }
 
     fn pop_scope(&mut self) {
-        let _ = self.scopes.pop();
+        let _ = self.current_function_mut().scopes.pop();
     }
 
     fn current_loop(&self) -> LoopCtxt<'llvm> {
-        *self.loops.last().expect("bug: no current loop in codegen")
+        *self
+            .current_function()
+            .loops
+            .last()
+            .expect("bug: no current loop in codegen")
     }
 
-    fn push_loop(&mut self, break_bb: BasicBlock<'llvm>, continue_bb: BasicBlock<'llvm>) {
-        self.loops.push(LoopCtxt {
+    fn push_loop(
+        &mut self,
+        scope_depth: usize,
+        break_bb: BasicBlock<'llvm>,
+        continue_bb: BasicBlock<'llvm>,
+    ) {
+        self.current_function_mut().loops.push(LoopCtxt {
+            scope_depth,
             break_block: break_bb,
             continue_block: continue_bb,
         });
     }
 
     fn pop_loop(&mut self) {
-        let _ = self.loops.pop();
+        let _ = self.current_function_mut().loops.pop();
     }
 
     fn lower_type(&mut self, id: TypeId) -> BasicTypeEnum<'llvm> {
@@ -394,7 +423,13 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             BinOp::And => self.builder.build_and(lhs, rhs, "and"),
             BinOp::Or => self.builder.build_or(lhs, rhs, "or"),
             BinOp::Shl => self.builder.build_left_shift(lhs, rhs, "shl"),
-            BinOp::Shr => self.builder.build_left_shift(lhs, rhs, "shr"),
+            BinOp::Shr => {
+                if self.types.get_type(ty).is_signed() {
+                    self.builder.build_right_shift(lhs, rhs, true, "shr")
+                } else {
+                    self.builder.build_right_shift(lhs, rhs, false, "shr")
+                }
+            }
             BinOp::Eq => self
                 .builder
                 .build_int_compare(inkwell::IntPredicate::EQ, lhs, rhs, "eq"),
@@ -434,7 +469,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                         .build_int_compare(inkwell::IntPredicate::SGE, lhs, rhs, "sge")
                 } else {
                     self.builder
-                        .build_int_compare(inkwell::IntPredicate::ULE, lhs, rhs, "ule")
+                        .build_int_compare(inkwell::IntPredicate::UGE, lhs, rhs, "uge")
                 }
             }
         }?
@@ -547,11 +582,12 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
     fn lower_bin_expr(
         &mut self,
-        ty: TypeId,
         lhs: Box<Expr>,
         rhs: Box<Expr>,
         op: BinOp,
     ) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let ty = lhs.ty;
+
         let lhs = self
             .lower_expr(*lhs)?
             .expect("bug: no value for lhs of binary expr");
@@ -621,7 +657,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         Ok(match (value, to_ty) {
             (BasicValueEnum::IntValue(value), BasicTypeEnum::IntType(to_ty)) => self
                 .builder
-                .build_int_cast(value, to_ty, "int_to_int")?
+                .build_int_cast_sign_flag(value, to_ty, is_value_ty_signed, "int_to_int")?
                 .into(),
             (BasicValueEnum::IntValue(value), BasicTypeEnum::FloatType(to_ty)) => {
                 if is_value_ty_signed {
@@ -756,6 +792,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             let ptr = self.builder.build_alloca(ty, &param.sym.to_string())?;
             let value = self
                 .current_function()
+                .value
                 .get_nth_param(i as u32)
                 .expect("bug: no value for param given");
 
@@ -788,7 +825,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             ExprKind::Struct { id, fields } => {
                 Ok(Some(self.lower_struct_expr(expr.ty, id, fields)?))
             }
-            ExprKind::Bin { lhs, rhs, op } => Ok(Some(self.lower_bin_expr(expr.ty, lhs, rhs, op)?)),
+            ExprKind::Bin { lhs, rhs, op } => Ok(Some(self.lower_bin_expr(lhs, rhs, op)?)),
             ExprKind::Un { value, op } => Ok(Some(self.lower_un_expr(value, op)?)),
             ExprKind::Cast { value, ty } => Ok(Some(self.lower_cast_expr(value, ty)?)),
             ExprKind::Id(sym) => Ok(Some(self.lower_id_expr(expr.ty, sym)?)),
@@ -853,10 +890,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                     }
                     Type::Slice(_) => {
                         let ty = self.lower_type(value.ty);
-                        let value = self
-                            .lower_expr(*value)?
-                            .expect("bug: no value for slice")
-                            .into_pointer_value();
+                        let value = self.lower_place(*value)?;
 
                         Ok(self.builder.build_struct_gep(ty, value, 0, "slice_len")?)
                     }
@@ -865,10 +899,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 IntrinsicField::Data => match self.types.get_type(value.ty) {
                     Type::Slice(_) => {
                         let ty = self.lower_type(value.ty);
-                        let value = self
-                            .lower_expr(*value)?
-                            .expect("bug: no value for slice")
-                            .into_pointer_value();
+                        let value = self.lower_place(*value)?;
 
                         Ok(self.builder.build_struct_gep(ty, value, 1, "slice_len")?)
                     }
@@ -993,9 +1024,10 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
     fn lower_while_stmt(&mut self, condition: Expr, block: Block) -> CodegenResult<()> {
         let loop_bb = self.new_block("loop_block");
+        let step_bb = self.new_block("step_block");
         let merge_bb = self.new_block("merge_block");
 
-        self.push_loop(merge_bb, loop_bb);
+        self.push_loop(self.current_function().scopes.len(), merge_bb, step_bb);
 
         let condition_value = self
             .lower_expr(condition.clone())?
@@ -1009,15 +1041,18 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
         self.builder.position_at_end(loop_bb);
         self.lower_block(block)?;
+        if !self.is_terminated() {
+            self.builder.build_unconditional_branch(step_bb)?;
+        }
+
+        self.builder.position_at_end(step_bb);
         let condition_value = self
             .lower_expr(condition.clone())?
             .expect("bug: no value for condition")
             .into_int_value();
-        if !self.is_terminated() {
-            self.builder
-                .build_conditional_branch(condition_value, loop_bb, merge_bb)
-                .unwrap();
-        }
+        self.builder
+            .build_conditional_branch(condition_value, loop_bb, merge_bb)
+            .unwrap();
 
         self.pop_loop();
 
@@ -1033,11 +1068,12 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         block: Block,
     ) -> CodegenResult<()> {
         let loop_bb = self.new_block("loop_block");
+        let step_bb = self.new_block("step_block");
         let merge_bb = self.new_block("merge_block");
 
         self.lower_stmt(init)?;
 
-        self.push_loop(merge_bb, loop_bb);
+        self.push_loop(self.current_function().scopes.len(), merge_bb, step_bb);
 
         let condition_value = self
             .lower_expr(condition.clone())?
@@ -1051,6 +1087,11 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
         self.builder.position_at_end(loop_bb);
         self.lower_block(block)?;
+        if !self.is_terminated() {
+            self.builder.build_unconditional_branch(step_bb)?;
+        }
+
+        self.builder.position_at_end(step_bb);
         self.lower_stmt(step)?;
         let condition_value = self
             .lower_expr(condition.clone())?
@@ -1075,13 +1116,13 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                     .lower_expr(value)?
                     .expect("bug: no value for return expr");
 
-                self.insert_defers_execution_shim()?;
+                self.insert_defers_execution_shim(0)?;
                 self.builder.build_return(Some(&value))?;
 
                 Ok(())
             }
             None => {
-                self.insert_defers_execution_shim()?;
+                self.insert_defers_execution_shim(0)?;
                 self.builder.build_return(None)?;
 
                 Ok(())
@@ -1090,6 +1131,9 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
     }
 
     fn lower_continue_stmt(&mut self) -> CodegenResult<()> {
+        let current_loop = self.current_loop();
+
+        self.insert_defers_execution_shim(current_loop.scope_depth)?;
         self.builder
             .build_unconditional_branch(self.current_loop().continue_block)?;
 
@@ -1097,8 +1141,11 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
     }
 
     fn lower_break_stmt(&mut self) -> CodegenResult<()> {
+        let current_loop = self.current_loop();
+
+        self.insert_defers_execution_shim(current_loop.scope_depth)?;
         self.builder
-            .build_unconditional_branch(self.current_loop().break_block)?;
+            .build_unconditional_branch(current_loop.break_block)?;
 
         Ok(())
     }
@@ -1137,12 +1184,16 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         }
     }
 
-    fn insert_defers_execution_shim(&mut self) -> CodegenResult<()> {
-        for defer in self.current_scope().defers.clone() {
-            match defer {
-                DeferKind::Single(stmt) => self.lower_stmt(*stmt)?,
-                DeferKind::Block(block) => {
-                    self.lower_block(block)?;
+    fn insert_defers_execution_shim(&mut self, from: usize) -> CodegenResult<()> {
+        let scopes = self.current_function().scopes[from..].to_vec();
+
+        for scope in scopes.into_iter().rev() {
+            for defer in scope.defers.into_iter().rev() {
+                match defer {
+                    DeferKind::Single(stmt) => self.lower_stmt(*stmt)?,
+                    DeferKind::Block(block) => {
+                        self.lower_block(block)?;
+                    }
                 }
             }
         }
@@ -1162,7 +1213,9 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         }
 
         if !self.is_terminated() {
-            self.insert_defers_execution_shim()?;
+            // Note: only current block scope
+            let current = self.current_function().scopes.len() - 1;
+            self.insert_defers_execution_shim(current)?;
         }
 
         self.pop_scope();
@@ -1199,6 +1252,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             let ptr = self.builder.build_alloca(ty, &param.sym.to_string())?;
             let value = self
                 .current_function()
+                .value
                 .get_nth_param(i as u32)
                 .expect("bug: no value for param given");
 
@@ -1253,7 +1307,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 self.builder.build_store(var, value)?;
             }
             None => {
-                let value = self.ctxt.i64_type().const_zero();
+                let value = var_ty.const_zero();
                 self.builder.build_store(var, value)?;
             }
         }
@@ -1262,7 +1316,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
     }
 
     fn lower_var_decl(&mut self, var_decl: VarDecl) -> CodegenResult<()> {
-        if self.current_function_opt().is_some() {
+        if self.has_current_function() {
             self.lower_local_var_decl(var_decl)
         } else {
             unreachable!()

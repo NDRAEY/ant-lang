@@ -13,12 +13,14 @@ fib :: |n: s32| -> s32 {
     }
 }
 
+a :: || {
+    defer print_i32(1);
+    if true {
+        defer print_i32(2);
+        return;
+    }
+}
+
 main :: || {
-    a := A.{ apples = 16 };
-    a.apples += 100;
-
-    b := &a;
-    b.*.apples -= 87;
-
-    print_i32(a.apples);
+    a();
 }
