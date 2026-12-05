@@ -16,6 +16,7 @@ pub struct LinkResults {
 #[derive(Debug, Clone, Copy)]
 pub enum Linker {
     Clang,
+    GCC,
 }
 
 pub struct Linkage<'llvm> {
@@ -70,12 +71,35 @@ impl<'llvm> Linkage<'llvm> {
         }
     }
 
+    fn link_gcc(
+        &mut self,
+        object_file: PathBuf,
+        output_file: PathBuf,
+        flags: &[String],
+    ) -> LinkResult<LinkResults> {
+        let ok = Command::new("gcc")
+            .arg(&object_file)
+            .args(flags)
+            .args(["-o", &output_file.to_string_lossy()])
+            .status()?
+            .success();
+
+        if ok {
+            Ok(LinkResults {
+                path_to_exe: output_file,
+            })
+        } else {
+            Err(LinkError::Clang)
+        }
+    }
+
     pub fn link(mut self, flags: &[String]) -> LinkResult<LinkResults> {
         let object_file = self.prepare_object_file()?;
         let output_file = self.prepare_output_file_path()?;
 
         match self.linker {
             Linker::Clang => self.link_clang(object_file, output_file, flags),
+            Linker::GCC => self.link_gcc(object_file, output_file, flags),
         }
     }
 }

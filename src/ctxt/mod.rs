@@ -25,6 +25,7 @@ use std::{fs, path::PathBuf, time::Instant};
 /// Defines compilation's input data
 pub struct CompileInput {
     pub files: Vec<PathBuf>,
+    pub linker: Linker,
     pub linker_flags: Vec<String>,
 }
 
@@ -154,7 +155,7 @@ impl CompileCtxt {
         codegen_results: CodegenResults<'llvm>,
     ) -> Result<LinkResults, CompileError> {
         let linkage = Linkage::new(
-            Linker::Clang,
+            self.input.linker,
             codegen_results.module,
             codegen_results.machine,
         );
