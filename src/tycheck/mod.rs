@@ -881,9 +881,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             (Type::Array { .. }, "len") | (Type::Slice(_), "len") => {
                 Some(((IntrinsicField::Len), self.type_table.u64()))
             }
-            (Type::Array { ty, .. }, "data") | (Type::Slice(ty), "data") => {
-                Some(((IntrinsicField::Data), self.type_table.ptr(*ty)))
-            }
+            (Type::Slice(ty), "data") => Some(((IntrinsicField::Data), self.type_table.ptr(*ty))),
             _ => None,
         }
     }

@@ -47,6 +47,14 @@ pub enum LexError {
         span: SourceSpan,
         cause: String,
     },
+    #[error("invalid char literal.")]
+    #[diagnostic(code(lex::invalid_char_literal))]
+    InvalidCharLiteral {
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this char literal isn't valid.")]
+        span: SourceSpan,
+    },
     #[error("unknown escape sequence.")]
     #[diagnostic(code(lex::unknown_escape_sequence))]
     UnknownEscapeSequence {
