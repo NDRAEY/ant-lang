@@ -10,8 +10,5 @@ fib :: |n: s32| -> s32 {
 }
 
 main :: || {
-    for i := 0; i <= 10; i = i + 1 {
-        print_str("Hello, world!\n");
-        print_i32(i);
-    }
+    print_i32(fib(35));
 }
