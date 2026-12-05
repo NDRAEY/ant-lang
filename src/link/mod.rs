@@ -16,7 +16,7 @@ pub struct LinkResults {
 #[derive(Debug, Clone, Copy)]
 pub enum Linker {
     Clang,
-    GCC,
+    Mold,
 }
 
 pub struct Linkage<'llvm> {
@@ -71,13 +71,14 @@ impl<'llvm> Linkage<'llvm> {
         }
     }
 
-    fn link_gcc(
+    fn link_mold(
         &mut self,
         object_file: PathBuf,
         output_file: PathBuf,
         flags: &[String],
     ) -> LinkResult<LinkResults> {
-        let ok = Command::new("gcc")
+        let ok = Command::new("clang")
+            .arg("-fuse-ld=mold")
             .arg(&object_file)
             .args(flags)
             .args(["-o", &output_file.to_string_lossy()])
@@ -99,7 +100,7 @@ impl<'llvm> Linkage<'llvm> {
 
         match self.linker {
             Linker::Clang => self.link_clang(object_file, output_file, flags),
-            Linker::GCC => self.link_gcc(object_file, output_file, flags),
+            Linker::Mold => self.link_mold(object_file, output_file, flags),
         }
     }
 }
