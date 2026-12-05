@@ -2,6 +2,7 @@ pub mod errors;
 
 use crate::{
     codegen::llvm::errors::CodegenError,
+    link,
     parse::ast::{AssignOp, BinOp, FieldAccess, Lit, UnOp},
     resolve::symbol::SymbolId,
     tycheck::{
@@ -1091,18 +1092,19 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
     fn lower_proc(
         &mut self,
-        name: String,
         sym: SymbolId,
         params: Vec<ProcParam>,
         result: TypeId,
         block: Block,
     ) -> CodegenResult<()> {
-        let param_tys = params.iter().map(|p| p.ty).collect::<Vec<_>>();
-        let fn_type = self.make_fn_type(result, &param_tys);
-
-        let function = self.module.add_function(&name, fn_type, None);
-
-        self.sym_to_llvm.insert(sym, SymbolValue::Func(function));
+        let function = match self
+            .sym_to_llvm
+            .get(&sym)
+            .expect("bug: no function value for registered function")
+        {
+            SymbolValue::Func(func) => *func,
+            SymbolValue::Var(_) => panic!("bug: variables is binded by the function's symbol id"),
+        };
 
         let saved_block = self.builder.get_insert_block();
 
@@ -1141,37 +1143,16 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         Ok(())
     }
 
-    fn lower_extern_proc(
-        &mut self,
-        sym: SymbolId,
-        extern_name: String,
-        params: Vec<ProcParam>,
-        result: TypeId,
-    ) -> CodegenResult<()> {
-        let param_tys = params.iter().map(|p| p.ty).collect::<Vec<_>>();
-        let fn_type = self.make_fn_type(result, &param_tys);
-
-        let function = self
-            .module
-            .add_function(&extern_name, fn_type, Some(Linkage::External));
-
-        self.sym_to_llvm.insert(sym, SymbolValue::Func(function));
-
-        Ok(())
-    }
-
     fn lower_const_decl(&mut self, const_decl: ConstDecl) -> CodegenResult<()> {
         match const_decl.value {
             ConstValue::Proc {
                 params,
-                result,
                 block,
-            } => self.lower_proc(const_decl.name, const_decl.sym, params, result, block),
-            ConstValue::ExternalProc {
-                name,
-                params,
                 result,
-            } => self.lower_extern_proc(const_decl.sym, name, params, result),
+                ..
+            } => self.lower_proc(const_decl.sym, params, result, block),
+            // Note: we already registered external procedure in first register pass
+            ConstValue::ExternalProc { .. } => Ok(()),
             _ => Ok(()),
         }
     }
@@ -1215,7 +1196,56 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         }
     }
 
+    fn register_proc(
+        &mut self,
+        name: &str,
+        sym: SymbolId,
+        params: &[ProcParam],
+        result: TypeId,
+        linkage: Option<Linkage>,
+    ) -> CodegenResult<()> {
+        let param_tys = params.iter().map(|p| p.ty).collect::<Vec<_>>();
+        let fn_type = self.make_fn_type(result, &param_tys);
+
+        let function = self.module.add_function(&name, fn_type, linkage);
+
+        self.sym_to_llvm.insert(sym, SymbolValue::Func(function));
+
+        Ok(())
+    }
+
+    fn register_const_decl(&mut self, const_decl: &ConstDecl) -> CodegenResult<()> {
+        match &const_decl.value {
+            ConstValue::Proc { params, result, .. } => {
+                self.register_proc(&const_decl.name, const_decl.sym, params, *result, None)
+            }
+            ConstValue::ExternalProc {
+                name,
+                params,
+                result,
+            } => self.register_proc(
+                name,
+                const_decl.sym,
+                params,
+                *result,
+                Some(Linkage::External),
+            ),
+            _ => Ok(()),
+        }
+    }
+
+    fn register_decl(&mut self, decl: &Decl) -> CodegenResult<()> {
+        match &decl.kind {
+            DeclKind::Const(const_decl) => self.register_const_decl(const_decl),
+            DeclKind::Var(_) => Ok(()),
+        }
+    }
+
     pub fn lower_program(mut self, program: Program) -> CodegenResult<Module<'llvm>> {
+        for decl in &program.declarations {
+            self.register_decl(decl)?;
+        }
+
         for decl in program.declarations {
             self.lower_decl(decl)?;
         }
