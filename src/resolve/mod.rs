@@ -61,6 +61,7 @@ pub struct ResolveResults {
 pub enum ScopeKind {
     File,
     Proc,
+    ExternProc,
     Block,
 }
 
@@ -630,11 +631,15 @@ impl<'a> Resolver<'a> {
         params: Vec<ast::ProcParam>,
         result: Option<ast::TypeHint>,
     ) -> ResolveResult<hir::ConstValue> {
+        self.push_scope(ScopeKind::ExternProc);
+
         let params = self.resolve_proc_params(params)?;
         let result = match result {
             Some(result) => Some(self.resolve_type_hint(result)?),
             None => None,
         };
+
+        self.pop_scope();
 
         Ok(hir::ConstValue::ExternalProc {
             name,
