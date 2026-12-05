@@ -16,7 +16,7 @@ pub mod util;
 fn main() {
     let mut ctxt = CompileCtxt::new(CompileInput {
         files: vec![PathBuf::from_str("/home/vyacheslav/ant/tests/test.ant").unwrap()],
-        linker: Linker::Clang,
+        linker: Linker::Mold,
         linker_flags: vec!["/home/vyacheslav/ant/std/io.o".to_string()],
     });
     match ctxt.compile() {
