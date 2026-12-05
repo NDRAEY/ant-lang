@@ -7,5 +7,5 @@ void print_i32(int32_t x) {
 }
 
 void print_str(char* a) {
-    printf(a);
+    printf("%s", a);
 }

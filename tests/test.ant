@@ -20,7 +20,5 @@ main :: || {
     b := &a;
     b.*.apples -= 87;
 
-    c := '111';
-
     print_i32(a.apples);
 }
