@@ -82,9 +82,9 @@ impl Scope {
         if let Some(old) = self.symbols.get(name)
             && (table.lookup(*old).kind == SymbolKind::Const
                 || table.lookup(sym).kind == SymbolKind::Const)
-            {
-                return false;
-            }
+        {
+            return false;
+        }
 
         self.symbols.insert(name.to_owned(), sym);
         true
@@ -469,8 +469,6 @@ impl<'a> Resolver<'a> {
 
         self.pop_scope();
 
-        
-
         Ok(hir::StmtKind::For {
             init: Box::new(init),
             condition,
@@ -650,8 +648,14 @@ impl<'a> Resolver<'a> {
         span: Span,
         const_decl: ast::ConstDecl,
     ) -> ResolveResult<hir::ConstDecl> {
-        let sym = self.lookup_symbol(span, &const_decl.name).unwrap_or_else(|_| panic!("bug: no constant named `{}` found after declaration",
-            const_decl.name));
+        let sym = self
+            .lookup_symbol(span, &const_decl.name)
+            .unwrap_or_else(|_| {
+                panic!(
+                    "bug: no constant named `{}` found after declaration",
+                    const_decl.name
+                )
+            });
 
         let hint = match const_decl.hint {
             Some(hint) => Some(self.resolve_type_hint(hint)?),
@@ -689,8 +693,6 @@ impl<'a> Resolver<'a> {
         span: Span,
         var_decl: ast::VarDecl,
     ) -> ResolveResult<hir::VarDecl> {
-        let sym = self.insert_symbol(span, &var_decl.name, SymbolKind::Var)?;
-
         let hint = match var_decl.hint {
             Some(hint) => Some(self.resolve_type_hint(hint)?),
             None => None,
@@ -703,6 +705,8 @@ impl<'a> Resolver<'a> {
             }
             None => None,
         };
+
+        let sym = self.insert_symbol(span, &var_decl.name, SymbolKind::Var)?;
 
         Ok(hir::VarDecl {
             name: var_decl.name,

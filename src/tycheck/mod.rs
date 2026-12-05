@@ -359,8 +359,8 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         span: Span,
         expectation: Expectation,
     ) -> TypeCheckResult<TypeId> {
-        if let Type::Slice(expected) = self.type_table.get_type(expectation.ty) {
-            if *self.type_table.get_type(*expected) == Type::U8 {
+        if let Type::Ptr(expected) = self.type_table.get_type(expectation.ty) {
+            if *self.type_table.get_type(*expected) == Type::S32 {
                 Ok(expectation.ty)
             } else {
                 let str = self.type_table.string();
@@ -375,7 +375,9 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     fn infer_char_lit(&mut self, span: Span, expectation: Expectation) -> TypeCheckResult<TypeId> {
         match self.type_table.get_type(expectation.ty) {
             Type::U8 => Ok(expectation.ty),
-            expected => Err(self.types_mismatch(expected, &Type::U8, expectation.span, Some(span))),
+            expected => {
+                Err(self.types_mismatch(expected, &Type::S32, expectation.span, Some(span)))
+            }
         }
     }
 
@@ -413,10 +415,10 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     ast::Lit::Float(_) => self.type_table.intern_type(Type::F32),
                     ast::Lit::Bool(_) => self.type_table.intern_type(Type::Bool),
                     ast::Lit::String(_) => {
-                        let u8 = self.type_table.intern_type(Type::U8);
-                        self.type_table.intern_type(Type::Slice(u8))
+                        let s32 = self.type_table.s32();
+                        self.type_table.ptr(s32)
                     }
-                    ast::Lit::Char(_) => self.type_table.intern_type(Type::U8),
+                    ast::Lit::Char(_) => self.type_table.intern_type(Type::S32),
                     ast::Lit::Nil => {
                         let void = self.type_table.intern_type(Type::Void);
                         self.type_table.intern_type(Type::Ptr(void))
@@ -788,12 +790,12 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let (ty, valid) = match op {
             UnOp::Neg => (value.ty, value_ty.is_num()),
             UnOp::Not => (value.ty, value_ty.is_bool()),
-            UnOp::AddressOf => (self.type_table.ptr(value.ty), true),
+            UnOp::AddressOf => (self.type_table.ptr(value.ty), !value_ty.is_proc()),
         };
 
         if !valid {
             return Err(TypeCheckError::InvalidUnOp {
-                ty: self.type_table.get_type(ty).to_string(&self.type_table),
+                ty: value_ty.to_string(&self.type_table),
                 src: self.named_source(span.file),
                 span: span.span,
             });
@@ -821,8 +823,8 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let valid = if self.type_table.eq(ty, value.ty) {
             true
         } else {
-            let from_ty = self.type_table.get_type(ty);
-            let to_ty = self.type_table.get_type(value.ty);
+            let from_ty = self.type_table.get_type(value.ty);
+            let to_ty = self.type_table.get_type(ty);
 
             // Todo: should we allow cast from int to ptr?
             if from_ty.is_num() {
@@ -839,8 +841,8 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         };
 
         if !valid {
-            let from_ty = self.type_table.get_type(ty);
-            let to_ty = self.type_table.get_type(value.ty);
+            let from_ty = self.type_table.get_type(value.ty);
+            let to_ty = self.type_table.get_type(ty);
 
             return Err(TypeCheckError::InvalidCast {
                 from: from_ty.to_string(&self.type_table),
@@ -1020,7 +1022,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let (params, result) = match self.type_table.get_type(value.ty) {
             Type::Proc { params, result } => (params.clone(), *result),
             _ => {
-                return Err(TypeCheckError::InvalidIndex {
+                return Err(TypeCheckError::InvalidCall {
                     got: self
                         .type_table
                         .get_type(value.ty)
