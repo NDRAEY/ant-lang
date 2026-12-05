@@ -915,21 +915,19 @@ impl<'a, 'b> Parser<'a, 'b> {
                     })
                 }
             }
-            other => {
-                Err(ParseError::ExpectedOneOf {
-                    got: other,
-                    expected: vec![
-                        TokenKind::Id,
-                        TokenKind::Bang,
-                        TokenKind::Star,
-                        TokenKind::Bar,
-                        TokenKind::Lparen,
-                        TokenKind::Lbracket,
-                    ],
-                    src: self.named_source(),
-                    span: tok.span.into(),
-                })
-            }
+            other => Err(ParseError::ExpectedOneOf {
+                got: other,
+                expected: vec![
+                    TokenKind::Id,
+                    TokenKind::Bang,
+                    TokenKind::Star,
+                    TokenKind::Bar,
+                    TokenKind::Lparen,
+                    TokenKind::Lbracket,
+                ],
+                src: self.named_source(),
+                span: tok.span.into(),
+            }),
         }
     }
 

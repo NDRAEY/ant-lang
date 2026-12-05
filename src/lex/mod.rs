@@ -280,6 +280,13 @@ impl<'a, 'b> Lexer<'a, 'b> {
             }
         }
 
+        if buffer.len() != 1 {
+            return Err(LexError::InvalidCharLiteral {
+                src: self.named_source(),
+                span: (start..self.bytes).into(),
+            });
+        }
+
         // Eating `'`
         self.advance();
         let end = self.bytes;

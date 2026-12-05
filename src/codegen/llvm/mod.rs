@@ -2,13 +2,12 @@ pub mod errors;
 
 use crate::{
     codegen::llvm::errors::CodegenError,
-    link,
     parse::ast::{AssignOp, BinOp, FieldAccess, Lit, UnOp},
     resolve::symbol::SymbolId,
     tycheck::{
         tir::{
-            Block, ConstDecl, ConstValue, Decl, DeclKind, DeferKind, Expr, ExprKind, ProcParam,
-            Program, Stmt, StmtKind, StructFieldInit, VarDecl,
+            Block, ConstDecl, ConstValue, Decl, DeclKind, DeferKind, Expr, ExprKind,
+            IntrinsicField, ProcParam, Program, Stmt, StmtKind, StructFieldInit, VarDecl,
         },
         ty::{
             StructId,
@@ -514,20 +513,13 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         })
     }
 
-    fn lower_bin_expr(
+    fn lower_bin_expr_on_llvm_values(
         &mut self,
         ty: TypeId,
-        lhs: Box<Expr>,
-        rhs: Box<Expr>,
+        lhs: BasicValueEnum<'llvm>,
+        rhs: BasicValueEnum<'llvm>,
         op: BinOp,
     ) -> CodegenResult<BasicValueEnum<'llvm>> {
-        let lhs = self
-            .lower_expr(*lhs)?
-            .expect("bug: no value for lhs of binary expr");
-        let rhs = self
-            .lower_expr(*rhs)?
-            .expect("bug: no value for rhs of binary expr");
-
         match self.types.get_type(ty) {
             Type::S8
             | Type::S16
@@ -550,6 +542,23 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             | Type::Struct(_)
             | Type::Comptime(_) => unreachable!(),
         }
+    }
+
+    fn lower_bin_expr(
+        &mut self,
+        ty: TypeId,
+        lhs: Box<Expr>,
+        rhs: Box<Expr>,
+        op: BinOp,
+    ) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let lhs = self
+            .lower_expr(*lhs)?
+            .expect("bug: no value for lhs of binary expr");
+        let rhs = self
+            .lower_expr(*rhs)?
+            .expect("bug: no value for rhs of binary expr");
+
+        self.lower_bin_expr_on_llvm_values(ty, lhs, rhs, op)
     }
 
     fn lower_neg_un_expr(&mut self, value: Box<Expr>) -> CodegenResult<BasicValueEnum<'llvm>> {
@@ -830,7 +839,41 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                     Ok(value.into_pointer_value())
                 }
             },
-            ExprKind::IntrinsicField { value: _, field: _ } => todo!(),
+            ExprKind::IntrinsicField { value, field } => match field {
+                IntrinsicField::Len => match self.types.get_type(value.ty) {
+                    Type::Array { len, .. } => {
+                        let len = self.ctxt.i64_type().const_int(*len as u64, false);
+                        let global =
+                            self.module
+                                .add_global(self.ctxt.i64_type(), None, "array_len");
+                        global.set_initializer(&len);
+
+                        Ok(global.as_pointer_value())
+                    }
+                    Type::Slice(_) => {
+                        let ty = self.lower_type(value.ty);
+                        let value = self
+                            .lower_expr(*value)?
+                            .expect("bug: no value for slice")
+                            .into_pointer_value();
+
+                        Ok(self.builder.build_struct_gep(ty, value, 0, "slice_len")?)
+                    }
+                    _ => unreachable!(),
+                },
+                IntrinsicField::Data => match self.types.get_type(value.ty) {
+                    Type::Slice(_) => {
+                        let ty = self.lower_type(value.ty);
+                        let value = self
+                            .lower_expr(*value)?
+                            .expect("bug: no value for slice")
+                            .into_pointer_value();
+
+                        Ok(self.builder.build_struct_gep(ty, value, 1, "slice_len")?)
+                    }
+                    _ => unreachable!(),
+                },
+            },
             ExprKind::Index { value, index } => {
                 let ty = self.lower_type(value.ty);
                 let value = self.lower_place(*value)?;
@@ -859,12 +902,48 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
     }
 
     fn lower_assign_stmt(&mut self, target: Expr, op: AssignOp, value: Expr) -> CodegenResult<()> {
+        let target_ty = target.ty;
+        let target_ty_lowered = self.lower_type(target_ty);
+
         let target = self.lower_place(target)?;
+
+        let old_value = self
+            .builder
+            .build_load(target_ty_lowered, target, "old_value")?;
+
         let value = self
             .lower_expr(value)?
             .expect("bug: no value in rhs of assign");
 
-        self.builder.build_store(target, value)?;
+        let new_value = match op {
+            AssignOp::Default => value,
+            AssignOp::Add => {
+                self.lower_bin_expr_on_llvm_values(target_ty, old_value, value, BinOp::Add)?
+            }
+            AssignOp::Sub => {
+                self.lower_bin_expr_on_llvm_values(target_ty, old_value, value, BinOp::Sub)?
+            }
+            AssignOp::Mul => {
+                self.lower_bin_expr_on_llvm_values(target_ty, old_value, value, BinOp::Mul)?
+            }
+            AssignOp::Div => {
+                self.lower_bin_expr_on_llvm_values(target_ty, old_value, value, BinOp::Div)?
+            }
+            AssignOp::Rem => {
+                self.lower_bin_expr_on_llvm_values(target_ty, old_value, value, BinOp::Rem)?
+            }
+            AssignOp::Band => {
+                self.lower_bin_expr_on_llvm_values(target_ty, old_value, value, BinOp::Band)?
+            }
+            AssignOp::Bor => {
+                self.lower_bin_expr_on_llvm_values(target_ty, old_value, value, BinOp::Bor)?
+            }
+            AssignOp::Xor => {
+                self.lower_bin_expr_on_llvm_values(target_ty, old_value, value, BinOp::Xor)?
+            }
+        };
+
+        self.builder.build_store(target, new_value)?;
 
         Ok(())
     }
