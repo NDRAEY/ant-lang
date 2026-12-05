@@ -85,8 +85,10 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             builder,
             target_data,
             types,
-            // Todo: specify the capacity to avoid unnecessary allocations
-            ty_to_llvm: NoHashMap::with_hasher(BuildNoHashHasher::new()),
+            ty_to_llvm: NoHashMap::with_capacity_and_hasher(
+                types.types_amount(),
+                BuildNoHashHasher::new(),
+            ),
             sym_to_llvm: NoHashMap::with_hasher(BuildNoHashHasher::new()),
             functions: Vec::new(),
             loops: Vec::new(),
@@ -272,7 +274,6 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
                 global.as_pointer_value().into()
             }
-            // Todo: check for empty char
             Lit::Char(token) => self
                 .lower_type(ty)
                 .into_int_type()

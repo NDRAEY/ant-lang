@@ -294,8 +294,12 @@ impl TypeTable {
         }
     }
 
-    pub fn eq(&mut self, l: TypeId, r: TypeId) -> bool {
+    pub fn eq(&self, l: TypeId, r: TypeId) -> bool {
         self.get_type(l) == self.get_type(r)
+    }
+
+    pub fn types_amount(&self) -> usize {
+        self.types.len()
     }
 
     pub fn intern_type(&mut self, ty: Type) -> TypeId {
