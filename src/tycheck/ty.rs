@@ -197,6 +197,10 @@ impl Type {
     pub fn is_ptr(&self) -> bool {
         matches!(self, Type::Ptr(_))
     }
+
+    pub fn is_proc(&self) -> bool {
+        matches!(self, Type::Proc { .. })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

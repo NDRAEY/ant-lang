@@ -88,6 +88,7 @@ impl CompileCtxt {
 
         let time_elapsed = time_before.elapsed().as_secs_f64();
         println!("Resolved {} files in {}s", files_amount, time_elapsed);
+        println!("{:#?}", result.program);
 
         Ok(result)
     }
