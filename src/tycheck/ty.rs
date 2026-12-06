@@ -201,6 +201,10 @@ impl Type {
     pub fn is_proc(&self) -> bool {
         matches!(self, Type::Proc { .. })
     }
+
+    pub fn is_void(&self) -> bool {
+        matches!(self, Type::Void)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

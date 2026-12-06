@@ -17,7 +17,7 @@ fn main() {
     let mut ctxt = CompileCtxt::new(CompileInput {
         files: vec![PathBuf::from_str("/home/vyacheslav/ant/tests/test.ant").unwrap()],
         linker: Linker::Mold,
-        linker_flags: vec!["/home/vyacheslav/ant/std/io.o".to_string()],
+        linker_flags: vec!["/home/vyacheslav/ant/std/intrinsics.o".to_string()],
     });
     match ctxt.compile() {
         Ok(hir) => println!("{hir:#?}"),
