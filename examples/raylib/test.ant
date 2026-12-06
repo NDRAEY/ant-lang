@@ -1,0 +1,99 @@
+init_window :: extern "InitWindow" |width: s32, height: s32, title: *s32|;
+window_should_close :: extern "WindowShouldClose" || -> bool;
+draw_rectangle :: extern "DrawRectangle" |x: s32, y: s32, width: s32, height: s32, color: Color|;
+draw_rectangle_lines :: extern "DrawRectangleLines" |x: s32, y: s32, width: s32, height: s32, color: Color|;
+draw_circle :: extern "DrawCircle" |x: s32, y: s32, radius: f32, color: Color|;
+is_key_down :: extern "IsKeyDown" |key: s32| -> bool;
+begin_drawing :: extern "BeginDrawing" ||;
+end_drawing :: extern "EndDrawing" ||;
+clear_background :: extern "ClearBackground" |color: Color|;
+close_window :: extern "CloseWindow" ||;
+set_target_fps :: extern "SetTargetFPS" |fps: s32|;
+
+Color :: struct {
+  r: u8;
+  g: u8;
+  b: u8;
+  a: u8
+}
+
+Paddle :: struct {
+  x: s32;
+  y: s32;
+}
+
+Ball :: struct {
+  x:  s32;
+  y:  s32;
+  vx: s32;
+  vy: s32;
+}
+
+Game :: struct {
+  left:  Paddle;
+  right: Paddle;
+  ball:  Ball;
+}
+
+new_ball :: || -> Ball {
+  return Ball.{x = 400, y = 225, vx = 4, vy = 3};
+}
+
+move_paddle :: |p: *Paddle, up: bool, down: bool| {
+  if up   && p.*.y > 0   { p.*.y -= 5; }
+  if down && p.*.y < 370 { p.*.y += 5; }
+}
+
+hits :: |p: *Paddle, b: *Ball| -> bool {
+  return b.*.y > p.*.y && b.*.y < p.*.y + 80;
+}
+
+update_ball :: |g: *Game| {
+  b := &g.*.ball;
+  b.*.x += b.*.vx;
+  b.*.y += b.*.vy;
+
+  if b.*.y < 0 || b.*.y > 450 { b.*.vy = -b.*.vy; }
+  if b.*.x < 30  && hits(&g.*.left, b)  { b.*.vx = 4; }
+  if b.*.x > 770 && hits(&g.*.right, b) { b.*.vx = -4; }
+  if b.*.x < 0 || b.*.x > 800 { b.* = new_ball(); }
+}
+
+update :: |g: *Game| {
+  move_paddle(&g.*.left,  is_key_down(87),  is_key_down(83));   // W, S
+  move_paddle(&g.*.right, is_key_down(265), is_key_down(264));  // UP, DOWN
+  update_ball(g);
+}
+
+draw_paddle :: |p: *Paddle, c: Color| {
+  draw_rectangle(p.*.x, p.*.y, 10, 80, c);
+}
+
+draw :: |g: *Game| {
+  white := Color.{255, 255, 255, 255};
+  black := Color.{0, 0, 0, 255};
+
+  begin_drawing();
+  clear_background(black);
+  draw_paddle(&g.*.left, white);
+  draw_paddle(&g.*.right, white);
+  draw_rectangle(g.*.ball.x - 5, g.*.ball.y - 5, 10, 10, white);
+  end_drawing();
+}
+
+main :: || {
+  init_window(800, 450, "pong");
+  defer close_window();
+  set_target_fps(60);
+
+  g := Game.{
+    left  = Paddle.{x = 20,  y = 185},
+    right = Paddle.{x = 770, y = 185},
+    ball  = new_ball()
+  };
+
+  while !window_should_close() {
+    update(&g);
+    draw(&g);
+  }
+}
