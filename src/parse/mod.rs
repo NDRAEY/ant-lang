@@ -200,12 +200,12 @@ impl<'a, 'b> Parser<'a, 'b> {
         loop {
             match self.peek()?.kind {
                 TokenKind::Dot => {
-                    let tok = self.bump()?;
+                    self.bump()?;
                     match self.peek()?.kind {
                         TokenKind::Id => {
                             let name = self.expect(TokenKind::Id)?;
                             expr = Expr {
-                                span: expr.span + tok.span,
+                                span: expr.span + name.span,
                                 kind: ExprKind::Field {
                                     value: Box::new(expr),
                                     kind: FieldAccess::Name(name.lexeme),

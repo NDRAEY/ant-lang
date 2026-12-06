@@ -35,6 +35,7 @@ pub struct TypeCheckResults {
     pub tir: tir::Program,
 }
 
+#[derive(Clone, Copy)]
 pub struct TypeCheckFnCtxt {
     span: Span,
     return_type: TypeId,
@@ -63,8 +64,8 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         self.ctxt.source_map.get(file).clone()
     }
 
-    fn function_ctxt(&self) -> Option<&TypeCheckFnCtxt> {
-        self.function_ctxts.last()
+    fn function_ctxt(&self) -> Option<TypeCheckFnCtxt> {
+        self.function_ctxts.last().copied()
     }
 
     fn push_function_ctxt(&mut self, span: Span, return_type: TypeId) {
@@ -508,20 +509,25 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     fn ensure_element_types_equal_and_get_elements_type(
         &mut self,
         span: Span,
+        expected_ty: Option<Expectation>,
         elements: &ThinVec<tir::Expr>,
     ) -> TypeCheckResult<TypeId> {
-        let Some(first) = elements.first() else {
-            return Err(TypeCheckError::TypeHintNeeded {
-                src: self.named_source(span.file),
-                span: span.span,
-            });
-        };
+        match elements.first() {
+            Some(first) => {
+                for element in elements {
+                    self.types_equal(first.ty, element.ty, Some(first.span), Some(element.span))?;
+                }
 
-        for element in elements {
-            self.types_equal(first.ty, element.ty, Some(first.span), Some(element.span))?;
+                Ok(first.ty)
+            }
+            None => match expected_ty {
+                Some(expected) => Ok(expected.ty),
+                None => Err(TypeCheckError::TypeHintNeeded {
+                    src: self.named_source(span.file),
+                    span: span.span,
+                }),
+            },
         }
-
-        Ok(first.ty)
     }
 
     fn infer_array_with_expectation(
@@ -545,7 +551,11 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             .map(|e| self.infer_expr(e, expected_element_ty))
             .collect::<TypeCheckResult<ThinVec<_>>>()?;
 
-        let element_ty = self.ensure_element_types_equal_and_get_elements_type(span, &elements)?;
+        let element_ty = self.ensure_element_types_equal_and_get_elements_type(
+            span,
+            expected_element_ty,
+            &elements,
+        )?;
 
         let ty = self.type_table.array(element_ty, len);
 
@@ -569,7 +579,8 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             .map(|e| self.infer_expr(e, None))
             .collect::<TypeCheckResult<ThinVec<_>>>()?;
 
-        let element_ty = self.ensure_element_types_equal_and_get_elements_type(span, &elements)?;
+        let element_ty =
+            self.ensure_element_types_equal_and_get_elements_type(span, None, &elements)?;
         let ty = self.type_table.array(element_ty, len);
 
         Ok(tir::Expr {
@@ -724,7 +735,13 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         };
 
         let lhs = self.infer_expr(*lhs, expectation)?;
-        let rhs = self.infer_expr(*rhs, expectation)?;
+        let rhs = self.infer_expr(
+            *rhs,
+            Some(Expectation {
+                span: Some(lhs.span),
+                ty: lhs.ty,
+            }),
+        )?;
 
         let bool_ty = self.type_table.bool();
         let lhs_ty = self.type_table.get_type(lhs.ty);
@@ -828,13 +845,15 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
             // Todo: should we allow cast from int to ptr?
             if from_ty.is_num() {
-                to_ty.is_num()
+                if from_ty.is_float() {
+                    to_ty.is_num()
+                } else {
+                    to_ty.is_num() | to_ty.is_bool()
+                }
             } else if from_ty.is_ptr() {
                 to_ty.is_num() | to_ty.is_ptr()
             } else if from_ty.is_bool() {
                 to_ty.is_num()
-            } else if from_ty.is_int() {
-                to_ty.is_bool()
             } else {
                 false
             }
@@ -1180,6 +1199,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     // it will be handled during MIR generation
     fn check_assign_stmt(
         &mut self,
+        span: Span,
         target: hir::Expr,
         op: AssignOp,
         value: hir::Expr,
@@ -1193,7 +1213,23 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             }),
         )?;
 
-        self.types_equal(target.ty, value.ty, Some(target.span), Some(value.span))?;
+        let ty = self.type_table.get_type(value.ty);
+        let valid = match op {
+            AssignOp::Default => true,
+            AssignOp::Add | AssignOp::Sub | AssignOp::Mul | AssignOp::Div | AssignOp::Rem => {
+                ty.is_num()
+            }
+            AssignOp::Band | AssignOp::Bor | AssignOp::Xor => ty.is_int(),
+        };
+
+        if !valid {
+            return Err(TypeCheckError::InvalidAssignOp {
+                ty: ty.to_string(&self.type_table),
+                src: self.named_source(span.file),
+                first: target.span.span,
+                second: value.span.span,
+            });
+        }
 
         Ok(tir::StmtKind::Assign { target, op, value })
     }
@@ -1261,7 +1297,11 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         })
     }
 
-    fn check_return_stmt(&mut self, value: Option<hir::Expr>) -> TypeCheckResult<tir::StmtKind> {
+    fn check_return_stmt(
+        &mut self,
+        span: Span,
+        value: Option<hir::Expr>,
+    ) -> TypeCheckResult<tir::StmtKind> {
         match value {
             Some(value) => {
                 let fn_ctxt = self
@@ -1281,7 +1321,16 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
                 Ok(tir::StmtKind::Return(Some(value)))
             }
-            None => Ok(tir::StmtKind::Return(None)),
+            None => {
+                let fn_ctxt = self
+                    .function_ctxt()
+                    .expect("bug: return outside function context");
+
+                let void = self.type_table.void();
+                self.types_equal(fn_ctxt.return_type, void, Some(fn_ctxt.span), Some(span))?;
+
+                Ok(tir::StmtKind::Return(None))
+            }
         }
     }
 
@@ -1300,7 +1349,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             kind: match stmt.kind {
                 hir::StmtKind::Decl(decl) => tir::StmtKind::Decl(self.check_decl(decl)?),
                 hir::StmtKind::Assign { target, op, value } => {
-                    self.check_assign_stmt(target, op, value)?
+                    self.check_assign_stmt(stmt.span, target, op, value)?
                 }
                 hir::StmtKind::If {
                     condition,
@@ -1317,7 +1366,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     block,
                 } => self.check_for_stmt(init, condition, step, block)?,
                 hir::StmtKind::Block(block) => tir::StmtKind::Block(self.check_block(block)?),
-                hir::StmtKind::Return(expr) => self.check_return_stmt(expr)?,
+                hir::StmtKind::Return(expr) => self.check_return_stmt(stmt.span, expr)?,
                 hir::StmtKind::Defer(kind) => self.check_defer_stmt(kind)?,
                 hir::StmtKind::Break => tir::StmtKind::Break,
                 hir::StmtKind::Continue => tir::StmtKind::Continue,
@@ -1748,7 +1797,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     .map(|(p, ty)| tir::ProcParam {
                         span: p.span,
                         name: p.name,
-                        sym,
+                        sym: p.sym,
                         ty,
                     })
                     .collect(),

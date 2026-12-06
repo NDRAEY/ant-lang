@@ -1,7 +1,5 @@
 pub mod errors;
 
-use std::any::Any;
-
 use crate::{
     codegen::llvm::errors::CodegenError,
     parse::ast::{AssignOp, BinOp, FieldAccess, Lit, UnOp},
@@ -148,6 +146,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         let _ = self.functions.pop();
     }
 
+    #[allow(unused)]
     fn current_scope(&self) -> &ScopeCtxt {
         self.current_function()
             .scopes

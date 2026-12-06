@@ -116,6 +116,17 @@ pub enum TypeCheckError {
         #[label("this type is `{ty}`")]
         second: SourceSpan,
     },
+    #[error("invalid assign operation with type `{ty}`")]
+    #[diagnostic(code(tycheck::invalid_assign_op))]
+    InvalidAssignOp {
+        ty: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this type is `{ty}`")]
+        first: SourceSpan,
+        #[label("this type is `{ty}`")]
+        second: SourceSpan,
+    },
     #[error("invalid deref operation with type `{ty}`")]
     #[diagnostic(code(tycheck::invalid_deref_operation))]
     InvalidDerefOp {
