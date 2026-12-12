@@ -1806,6 +1806,39 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         })
     }
 
+    fn ensure_value_is_const(&mut self, expr: &hir::Expr) -> TypeCheckResult<()> {
+        match &expr.kind {
+            hir::ExprKind::Lit(_) => Ok(()),
+            hir::ExprKind::Array(elements) => {
+                for element in elements {
+                    self.ensure_value_is_const(&element)?;
+                }
+
+                Ok(())
+            }
+            hir::ExprKind::Struct { fields, .. } => match fields {
+                hir::StructInitFields::Named(fields) => {
+                    for field in fields {
+                        self.ensure_value_is_const(&field.value)?;
+                    }
+
+                    Ok(())
+                }
+                hir::StructInitFields::Ordered(fields) => {
+                    for field in fields {
+                        self.ensure_value_is_const(&field)?;
+                    }
+
+                    Ok(())
+                }
+            },
+            _ => Err(TypeCheckError::NonConst {
+                src: self.named_source(expr.span.file),
+                span: expr.span.span,
+            }),
+        }
+    }
+
     fn check_value_const_decl(
         &mut self,
         name: String,
@@ -1813,6 +1846,8 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         hint: Option<hir::TypeHint>,
         expr: hir::Expr,
     ) -> TypeCheckResult<tir::ConstDecl> {
+        self.ensure_value_is_const(&expr)?;
+
         let expr = {
             match hint {
                 Some(hint) => {

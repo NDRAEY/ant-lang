@@ -510,7 +510,6 @@ impl<'a, 'b> Iterator for Lexer<'a, 'b> {
             (Some('<'), Some('<')) => Some(self.advance_twice_with(TokenKind::Shl, "<<")),
             (Some('-'), Some('>')) => Some(self.advance_twice_with(TokenKind::Arrow, "->")),
             (Some(':'), Some(':')) => Some(self.advance_twice_with(TokenKind::DoubleColon, "::")),
-            (Some('&'), Some('&')) => Some(self.advance_twice_with(TokenKind::DoubleAmp, "&&")),
             (Some('.'), Some('(')) => Some(self.advance_twice_with(TokenKind::DotParen, ".(")),
             (Some('.'), Some('[')) => Some(self.advance_twice_with(TokenKind::DotBracket, ".[")),
             (Some('.'), Some('{')) => Some(self.advance_twice_with(TokenKind::DotBrace, ".{")),

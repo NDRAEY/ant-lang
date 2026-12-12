@@ -553,7 +553,8 @@ impl<'a, 'b> Parser<'a, 'b> {
     fn logical_and_expr(&mut self) -> ParseResult<Expr> {
         let mut lhs = self.compare_expr()?;
 
-        while self.check(TokenKind::DoubleAmp) {
+        while self.check(TokenKind::Amp) && self.check_next(TokenKind::Amp) {
+            self.bump()?;
             self.bump()?;
 
             let rhs = self.compare_expr()?;

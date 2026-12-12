@@ -25,12 +25,19 @@ use inkwell::{
     module::{Linkage, Module},
     targets::{TargetData, TargetMachine},
     types::{BasicMetadataTypeEnum, BasicType, BasicTypeEnum, FunctionType},
-    values::{BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue, ValueKind},
+    values::{
+        ArrayValue, BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue, ValueKind,
+    },
 };
 use nohash_hasher::BuildNoHashHasher;
 use thin_vec::ThinVec;
 
 pub type CodegenResult<T> = Result<T, CodegenError>;
+
+pub enum ConstState<'llvm> {
+    InProcess,
+    Evaluated(BasicValueEnum<'llvm>),
+}
 
 pub enum SymbolValue<'llvm> {
     Func(FunctionValue<'llvm>),
@@ -258,7 +265,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         llvm_ty
     }
 
-    fn lower_lit(&mut self, lit: Lit, ty: TypeId) -> BasicValueEnum<'llvm> {
+    fn lower_lit(&mut self, ty: TypeId, lit: Lit) -> BasicValueEnum<'llvm> {
         match lit {
             Lit::Int(token) => self
                 .lower_type(ty)
@@ -818,7 +825,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
     fn lower_expr(&mut self, expr: Expr) -> CodegenResult<Option<BasicValueEnum<'llvm>>> {
         match expr.kind {
-            ExprKind::Lit(lit) => Ok(Some(self.lower_lit(lit, expr.ty))),
+            ExprKind::Lit(lit) => Ok(Some(self.lower_lit(expr.ty, lit))),
             ExprKind::Tuple(elements) => Ok(Some(self.lower_tuple_expr(expr.ty, elements)?)),
             ExprKind::Array(elements) => Ok(Some(self.lower_array_expr(expr.ty, elements)?)),
             ExprKind::Struct { id, fields } => {
@@ -1276,6 +1283,71 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         Ok(())
     }
 
+    fn eval_array_const(
+        &mut self,
+        ty: TypeId,
+        elements: ThinVec<Expr>,
+    ) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let ty = self.lower_type(ty).into_array_type();
+
+        let elements = elements
+            .into_iter()
+            .map(|e| Ok(self.eval_expr(e)?.into_array_value()))
+            .collect::<CodegenResult<ThinVec<ArrayValue>>>()?;
+
+        Ok(ty.const_array(&elements).into())
+    }
+
+    fn eval_struct_const(
+        &mut self,
+        ty: TypeId,
+        struct_id: StructId,
+        fields: ThinVec<StructFieldInit>,
+    ) -> CodegenResult<BasicValueEnum<'llvm>> {
+        let ty = self.lower_type(ty).into_struct_type();
+
+        let mut prepared_fields: Vec<BasicValueEnum<'llvm>> = ty
+            .get_field_types()
+            .into_iter()
+            .map(|ty| ty.const_zero())
+            .collect();
+
+        for field in fields {
+            let idx = self
+                .types
+                .get_struct(struct_id)
+                .field_idx(&field.name)
+                .expect("bug: no field found after type check");
+            let expr = self.eval_expr(field.value)?;
+
+            prepared_fields[idx] = expr;
+        }
+
+        Ok(ty.const_named_struct(&prepared_fields).into())
+    }
+
+    fn eval_expr(&mut self, value: Expr) -> CodegenResult<BasicValueEnum<'llvm>> {
+        match value.kind {
+            ExprKind::Lit(lit) => Ok(self.lower_lit(value.ty, lit)),
+            ExprKind::Array(elements) => self.eval_array_const(value.ty, elements),
+            ExprKind::Struct { id, fields } => self.eval_struct_const(value.ty, id, fields),
+            _ => unreachable!(),
+        }
+    }
+
+    fn lower_value_const(&mut self, sym: SymbolId, value: Expr) -> CodegenResult<()> {
+        let value = self.eval_expr(value)?;
+
+        let global = self.module.add_global(value.get_type(), None, "value");
+        global.set_initializer(&value);
+        global.set_constant(true);
+
+        self.sym_to_llvm
+            .insert(sym, SymbolValue::Var(global.as_pointer_value()));
+
+        Ok(())
+    }
+
     fn lower_const_decl(&mut self, const_decl: ConstDecl) -> CodegenResult<()> {
         match const_decl.value {
             ConstValue::Proc {
@@ -1286,6 +1358,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             } => self.lower_proc(const_decl.sym, params, result, block),
             // Note: we already registered external procedure in first register pass
             ConstValue::ExternalProc { .. } => Ok(()),
+            ConstValue::Value(value) => self.lower_value_const(const_decl.sym, value),
             _ => Ok(()),
         }
     }
