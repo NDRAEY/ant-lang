@@ -1292,7 +1292,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
         let elements = elements
             .into_iter()
-            .map(|e| Ok(self.eval_expr(e)?.into_array_value()))
+            .map(|e| Ok(self.eval_const_expr(e)?.into_array_value()))
             .collect::<CodegenResult<ThinVec<ArrayValue>>>()?;
 
         Ok(ty.const_array(&elements).into())
@@ -1318,7 +1318,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 .get_struct(struct_id)
                 .field_idx(&field.name)
                 .expect("bug: no field found after type check");
-            let expr = self.eval_expr(field.value)?;
+            let expr = self.eval_const_expr(field.value)?;
 
             prepared_fields[idx] = expr;
         }
@@ -1326,7 +1326,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         Ok(ty.const_named_struct(&prepared_fields).into())
     }
 
-    fn eval_expr(&mut self, value: Expr) -> CodegenResult<BasicValueEnum<'llvm>> {
+    fn eval_const_expr(&mut self, value: Expr) -> CodegenResult<BasicValueEnum<'llvm>> {
         match value.kind {
             ExprKind::Lit(lit) => Ok(self.lower_lit(value.ty, lit)),
             ExprKind::Array(elements) => self.eval_array_const(value.ty, elements),
@@ -1336,7 +1336,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
     }
 
     fn lower_value_const(&mut self, sym: SymbolId, value: Expr) -> CodegenResult<()> {
-        let value = self.eval_expr(value)?;
+        let value = self.eval_const_expr(value)?;
 
         let global = self.module.add_global(value.get_type(), None, "value");
         global.set_initializer(&value);
