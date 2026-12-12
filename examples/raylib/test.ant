@@ -35,6 +35,9 @@ Game :: struct {
   ball:  Ball;
 }
 
+WHITE :: Color.{255, 255, 255, 255};
+BLACK :: Color.{0, 0, 0, 255};
+
 new_ball :: || -> Ball {
   return Ball.{x = 400, y = 225, vx = 4, vy = 3};
 }
@@ -65,19 +68,16 @@ update :: |g: *Game| {
   update_ball(g);
 }
 
-draw_paddle :: |p: *Paddle, c: Color| {
-  draw_rectangle(p.*.x, p.*.y, 10, 80, c);
+draw_paddle :: |p: *Paddle| {
+  draw_rectangle(p.*.x, p.*.y, 10, 80, WHITE);
 }
 
 draw :: |g: *Game| {
-  white := Color.{255, 255, 255, 255};
-  black := Color.{0, 0, 0, 255};
-
   begin_drawing();
-  clear_background(black);
-  draw_paddle(&g.*.left, white);
-  draw_paddle(&g.*.right, white);
-  draw_rectangle(g.*.ball.x - 5, g.*.ball.y - 5, 10, 10, white);
+  clear_background(BLACK);
+  draw_paddle(&g.*.left);
+  draw_paddle(&g.*.right);
+  draw_rectangle(g.*.ball.x - 5, g.*.ball.y - 5, 10, 10, WHITE);
   end_drawing();
 }
 
