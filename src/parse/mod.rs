@@ -85,18 +85,23 @@ impl<'a, 'b> Parser<'a, 'b> {
         })
     }
 
-    fn proc_expr(&mut self) -> ParseResult<Expr> {
-        let (start, params) = self.sep_by(TokenKind::Comma, None, Some(TokenKind::Bar), |p| {
-            let name = p.expect(TokenKind::Id)?;
-            p.expect(TokenKind::Colon)?;
-            let hint = p.type_hint()?;
+    fn proc_expr(&mut self, empty_params: bool) -> ParseResult<Expr> {
+        let (start, params) = if empty_params {
+            let start = self.prev_span()?;
+            (start, vec![])
+        } else {
+            self.sep_by(TokenKind::Comma, None, Some(TokenKind::Bar), |p| {
+                let name = p.expect(TokenKind::Id)?;
+                p.expect(TokenKind::Colon)?;
+                let hint = p.type_hint()?;
 
-            Ok(ProcParam {
-                span: name.span + hint.span,
-                name: name.lexeme,
-                hint,
-            })
-        })?;
+                Ok(ProcParam {
+                    span: name.span + hint.span,
+                    name: name.lexeme,
+                    hint,
+                })
+            })?
+        };
 
         let result = if self.check(TokenKind::Arrow) {
             self.bump()?;
@@ -172,7 +177,8 @@ impl<'a, 'b> Parser<'a, 'b> {
                     kind: ExprKind::SizeOf(ty),
                 })
             }
-            TokenKind::Bar => self.proc_expr(),
+            TokenKind::Bar => self.proc_expr(false),
+            TokenKind::DoubleBar => self.proc_expr(true),
             other => Err(ParseError::ExpectedOneOf {
                 got: *other,
                 expected: vec![
@@ -187,6 +193,7 @@ impl<'a, 'b> Parser<'a, 'b> {
                     TokenKind::DotBracket,
                     TokenKind::DotParen,
                     TokenKind::Bar,
+                    TokenKind::DoubleBar,
                 ],
                 src: self.named_source(),
                 span: tok.span.into(),
@@ -328,6 +335,34 @@ impl<'a, 'b> Parser<'a, 'b> {
                     kind: ExprKind::Un {
                         value: Box::new(value),
                         op,
+                    },
+                })
+            }
+            TokenKind::DoubleAmp => {
+                let start = self.bump()?.span;
+                let value = self.unary_expr()?;
+                let value_span = value.span;
+
+                let inner_span = Span {
+                    span: (start.span.offset() + 1
+                        ..(value_span.span.offset() + value_span.span.len()))
+                        .into(),
+                    file: start.file,
+                };
+
+                let inner = Expr {
+                    span: inner_span,
+                    kind: ExprKind::Un {
+                        value: Box::new(value),
+                        op: UnOp::AddressOf,
+                    },
+                };
+
+                Ok(Expr {
+                    span: start + value_span,
+                    kind: ExprKind::Un {
+                        value: Box::new(inner),
+                        op: UnOp::AddressOf,
                     },
                 })
             }
@@ -553,8 +588,7 @@ impl<'a, 'b> Parser<'a, 'b> {
     fn logical_and_expr(&mut self) -> ParseResult<Expr> {
         let mut lhs = self.compare_expr()?;
 
-        while self.check(TokenKind::Amp) && self.check_next(TokenKind::Amp) {
-            self.bump()?;
+        while self.check(TokenKind::DoubleAmp) {
             self.bump()?;
 
             let rhs = self.compare_expr()?;
@@ -574,8 +608,7 @@ impl<'a, 'b> Parser<'a, 'b> {
     fn logical_or_expr(&mut self) -> ParseResult<Expr> {
         let mut lhs = self.logical_and_expr()?;
 
-        while self.check(TokenKind::Bar) && self.check_next(TokenKind::Bar) {
-            self.bump()?;
+        while self.check(TokenKind::DoubleBar) {
             self.bump()?;
 
             let rhs = self.logical_and_expr()?;
@@ -620,7 +653,7 @@ impl<'a, 'b> Parser<'a, 'b> {
         let end = self.prev_span()?;
 
         Ok(Stmt {
-            span: start.span + *end,
+            span: start.span + end,
             kind: StmtKind::If {
                 condition,
                 then,
@@ -839,7 +872,7 @@ impl<'a, 'b> Parser<'a, 'b> {
             stmts
         };
 
-        let end = *self.prev_span()?;
+        let end = self.prev_span()?;
 
         Ok(Block {
             span: start.span + end,
@@ -880,7 +913,7 @@ impl<'a, 'b> Parser<'a, 'b> {
 
                 let end = self.prev_span()?;
                 Ok(TypeHint {
-                    span: tok.span + *end,
+                    span: tok.span + end,
                     kind: TypeHintKind::Proc { params, result },
                 })
             }
@@ -987,23 +1020,28 @@ impl<'a, 'b> Parser<'a, 'b> {
         Ok(ConstValue::Enum { repr, members })
     }
 
-    fn proc_value(&mut self) -> ParseResult<ConstValue> {
-        let (_, params) = self.sep_by(
-            TokenKind::Comma,
-            Some(TokenKind::Bar),
-            Some(TokenKind::Bar),
-            |p| {
-                let name = p.expect(TokenKind::Id)?;
-                p.expect(TokenKind::Colon)?;
-                let hint = p.type_hint()?;
+    fn proc_value(&mut self, empty_params: bool) -> ParseResult<ConstValue> {
+        let (_, params) = if empty_params {
+            let start = self.bump()?;
+            (start.span, vec![])
+        } else {
+            self.sep_by(
+                TokenKind::Comma,
+                Some(TokenKind::Bar),
+                Some(TokenKind::Bar),
+                |p| {
+                    let name = p.expect(TokenKind::Id)?;
+                    p.expect(TokenKind::Colon)?;
+                    let hint = p.type_hint()?;
 
-                Ok(ProcParam {
-                    span: name.span + hint.span,
-                    name: name.lexeme,
-                    hint,
-                })
-            },
-        )?;
+                    Ok(ProcParam {
+                        span: name.span + hint.span,
+                        name: name.lexeme,
+                        hint,
+                    })
+                },
+            )?
+        };
 
         let result = if self.check(TokenKind::Arrow) {
             self.bump()?;
@@ -1025,22 +1063,27 @@ impl<'a, 'b> Parser<'a, 'b> {
         self.bump()?;
         let name = self.expect(TokenKind::String)?.lexeme;
 
-        let (_, params) = self.sep_by(
-            TokenKind::Comma,
-            Some(TokenKind::Bar),
-            Some(TokenKind::Bar),
-            |p| {
-                let name = p.expect(TokenKind::Id)?;
-                p.expect(TokenKind::Colon)?;
-                let hint = p.type_hint()?;
+        let (_, params) = if self.check(TokenKind::DoubleBar) {
+            let start = self.bump()?;
+            (start.span, vec![])
+        } else {
+            self.sep_by(
+                TokenKind::Comma,
+                Some(TokenKind::Bar),
+                Some(TokenKind::Bar),
+                |p| {
+                    let name = p.expect(TokenKind::Id)?;
+                    p.expect(TokenKind::Colon)?;
+                    let hint = p.type_hint()?;
 
-                Ok(ProcParam {
-                    span: name.span + hint.span,
-                    name: name.lexeme,
-                    hint,
-                })
-            },
-        )?;
+                    Ok(ProcParam {
+                        span: name.span + hint.span,
+                        name: name.lexeme,
+                        hint,
+                    })
+                },
+            )?
+        };
 
         let result = if self.check(TokenKind::Arrow) {
             self.bump()?;
@@ -1066,7 +1109,8 @@ impl<'a, 'b> Parser<'a, 'b> {
         match self.peek()?.kind {
             TokenKind::Struct => self.struct_value(),
             TokenKind::Enum => self.enum_value(),
-            TokenKind::Bar => self.proc_value(),
+            TokenKind::DoubleBar => self.proc_value(true),
+            TokenKind::Bar => self.proc_value(false),
             TokenKind::Extern => self.extern_proc_value(),
             _ => self.expr_value(),
         }
@@ -1122,7 +1166,7 @@ impl<'a, 'b> Parser<'a, 'b> {
 
         let end = self.prev_span()?;
         Ok(Decl {
-            span: name.span + *end,
+            span: name.span + end,
             kind,
             init,
         })
@@ -1227,7 +1271,7 @@ impl<'a, 'b> Parser<'a, 'b> {
         let end = if let Some(close) = close {
             self.expect(close)?.span
         } else {
-            *self.prev_span()?
+            self.prev_span()?
         };
 
         Ok((start + end, items))
@@ -1273,7 +1317,7 @@ impl<'a, 'b> Parser<'a, 'b> {
         let end = if let Some(close) = close {
             self.expect(close)?.span
         } else {
-            *self.prev_span()?
+            self.prev_span()?
         };
 
         Ok((start + end, items))
@@ -1314,9 +1358,9 @@ impl<'a, 'b> Parser<'a, 'b> {
     /// Returns previous token's span.
     /// Bails if previous token's span is `None`.
     #[inline]
-    fn prev_span(&self) -> ParseResult<&Span> {
+    fn prev_span(&self) -> ParseResult<Span> {
         match &self.previous_span {
-            Some(span) => Ok(span),
+            Some(span) => Ok(*span),
             None => Err(ParseError::UnexpectedEof {
                 src: self.named_source(),
             }),

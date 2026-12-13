@@ -53,6 +53,8 @@ pub enum TokenKind {
     Semi,        // ;
     Colon,       // :
     DoubleColon, // ::
+    DoubleAmp,   // &&
+    DoubleBar,   // ||
     Lparen,      // (
     Rparen,      // )
     Lbracket,    // [
