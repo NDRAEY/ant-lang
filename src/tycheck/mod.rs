@@ -1694,24 +1694,6 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         })
     }
 
-    fn stmt_always_returns(stmt: &hir::Stmt) -> bool {
-        match &stmt.kind {
-            hir::StmtKind::If { then, else_, .. } => match else_ {
-                Some(else_) => {
-                    Self::block_always_returns(&then) && Self::stmt_always_returns(&else_)
-                }
-                None => false,
-            },
-            hir::StmtKind::Block(block) => Self::block_always_returns(&block),
-            hir::StmtKind::Return(_) => true,
-            _ => false,
-        }
-    }
-
-    fn block_always_returns(block: &hir::Block) -> bool {
-        block.stmts.iter().any(|s| Self::stmt_always_returns(s))
-    }
-
     fn check_proc_const_decl(
         &mut self,
         span: Span,
@@ -1731,13 +1713,6 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
         for (param, param_ty) in params.iter().zip(&param_tys) {
             self.symbol_types.insert(param.sym, *param_ty);
-        }
-
-        if !self.type_table.get_type(result_ty).is_void() && !Self::block_always_returns(&block) {
-            return Err(TypeCheckError::NoReturn {
-                src: self.named_source(span.file),
-                span: span.span,
-            });
         }
 
         self.push_function_ctxt(span, result_ty);

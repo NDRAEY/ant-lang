@@ -199,12 +199,4 @@ pub enum TypeCheckError {
         #[label("this field access is invalid")]
         span: SourceSpan,
     },
-    #[error("non-void procedure doesn't return a value in all control paths")]
-    #[diagnostic(code(tycheck::no_return))]
-    NoReturn {
-        #[source_code]
-        src: Arc<NamedSource<String>>,
-        #[label("this procedure doesn't return a value in all control paths")]
-        span: SourceSpan,
-    },
 }
