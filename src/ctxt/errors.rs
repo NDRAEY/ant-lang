@@ -1,6 +1,7 @@
 use crate::{
-    codegen::llvm::errors::CodegenError, lex::errors::LexError, link::errors::LinkError,
-    parse::errors::ParseError, resolve::errors::ResolveError, tycheck::errors::TypeCheckError,
+    codegen::llvm::errors::CodegenError, flow::errors::ControlFlowError, lex::errors::LexError,
+    link::errors::LinkError, parse::errors::ParseError, resolve::errors::ResolveError,
+    tycheck::errors::TypeCheckError,
 };
 use inkwell::support::LLVMString;
 use miette::Diagnostic;
@@ -22,6 +23,9 @@ pub enum CompileError {
     #[error(transparent)]
     #[diagnostic(transparent)]
     TypeCheck(#[from] TypeCheckError),
+    #[error(transparent)]
+    #[diagnostic(transparent)]
+    ControlFlow(#[from] ControlFlowError),
     #[error(transparent)]
     #[diagnostic(transparent)]
     Codegen(#[from] CodegenError),

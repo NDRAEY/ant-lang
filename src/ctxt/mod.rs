@@ -7,6 +7,7 @@ use crate::{
         errors::CompileError,
         source_map::{FileId, SourceMap},
     },
+    flow::ControlFlowAnalyser,
     lex::Lexer,
     link::{LinkResults, Linkage, Linker},
     parse::{Parser, ast},
@@ -114,6 +115,13 @@ impl CompileCtxt {
         Ok(result)
     }
 
+    fn flow_analyse(&mut self, typecheck_results: &TypeCheckResults) -> Result<(), CompileError> {
+        let mut analyser = ControlFlowAnalyser::new(self, &typecheck_results.types_table);
+        analyser.analyze(&typecheck_results.tir)?;
+
+        Ok(())
+    }
+
     fn codegen<'llvm>(
         &mut self,
         typecheck_results: TypeCheckResults,
@@ -168,6 +176,7 @@ impl CompileCtxt {
         let ast = self.parse(files)?;
         let resolve_results = self.resolve(ast.into_values().collect())?;
         let typecheck_results = self.typecheck(resolve_results)?;
+        self.flow_analyse(&typecheck_results)?;
 
         let ctxt = Context::create();
         let codegen_results = self.codegen(typecheck_results, &ctxt)?;

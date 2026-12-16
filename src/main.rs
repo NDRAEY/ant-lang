@@ -6,6 +6,7 @@ use std::{path::PathBuf, str::FromStr};
 
 pub mod codegen;
 pub mod ctxt;
+pub mod flow;
 pub mod lex;
 pub mod link;
 pub mod parse;
