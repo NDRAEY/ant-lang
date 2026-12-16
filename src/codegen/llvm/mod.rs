@@ -695,6 +695,10 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 .builder
                 .build_ptr_to_int(value, to_ty, "ptr_to_int")?
                 .into(),
+            (BasicValueEnum::PointerValue(value), BasicTypeEnum::PointerType(to_ty)) => self
+                .builder
+                .build_pointer_cast(value, to_ty, "ptr_to_ptr")?
+                .into(),
             _ => unreachable!(),
         })
     }

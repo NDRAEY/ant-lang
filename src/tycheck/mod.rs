@@ -851,7 +851,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     to_ty.is_num() | to_ty.is_bool()
                 }
             } else if from_ty.is_ptr() {
-                to_ty.is_num() | to_ty.is_ptr()
+                to_ty.is_int() | to_ty.is_ptr()
             } else if from_ty.is_bool() {
                 to_ty.is_num()
             } else {
