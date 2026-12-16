@@ -13,7 +13,7 @@ pub struct LinkResults {
     pub path_to_exe: PathBuf,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Linker {
     Clang,
     Mold,
