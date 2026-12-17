@@ -360,15 +360,11 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         span: Span,
         expectation: Expectation,
     ) -> TypeCheckResult<TypeId> {
-        if let Type::Ptr(expected) = self.type_table.get_type(expectation.ty) {
-            if *self.type_table.get_type(*expected) == Type::S8 {
-                Ok(expectation.ty)
-            } else {
-                let str = self.type_table.string();
-                Err(self.types_mismatch_ids(expectation.ty, str, expectation.span, Some(span)))
-            }
+        let str = self.type_table.string();
+
+        if self.type_table.eq(expectation.ty, str) {
+            Ok(expectation.ty)
         } else {
-            let str = self.type_table.string();
             Err(self.types_mismatch_ids(expectation.ty, str, expectation.span, Some(span)))
         }
     }

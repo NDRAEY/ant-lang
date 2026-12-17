@@ -6,11 +6,28 @@ print_s8 :: extern "print_s8" |num: s8|;
 print_s16 :: extern "print_s16" |num: s16|;
 print_s32 :: extern "print_s32" |num: s32|;
 print_s64 :: extern "print_s64" |num: s64|;
-print_char :: extern "print_char" |error: s32|;
-print :: extern "print" |text: *s8|;
-println :: extern "println" |text: *s8|;
-eprint :: extern "eprint" |error: *s8|;
-eprintln :: extern "eprintln" |error: *s8|;
+print_char :: extern "print_char" |error: s8|;
+
+_raw_print :: extern "print" |text: *u8|;
+_raw_println :: extern "println" |text: *u8|;
+_raw_eprint :: extern "eprint" |error: *u8|;
+_raw_eprintln :: extern "eprintln" |error: *u8|;
+
+print :: |text: []u8| {
+    _raw_print(text.data);
+}
+
+println :: |text: []u8| {
+    _raw_println(text.data);
+}
+
+eprint :: |text: []u8| {
+    _raw_eprint(text.data);
+}
+
+eprintln :: |text: []u8| {
+    _raw_eprintln(text.data);
+}
 
 print_empty_ln :: || {
     println("");
