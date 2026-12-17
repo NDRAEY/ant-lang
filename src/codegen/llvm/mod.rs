@@ -303,11 +303,22 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 let chars = token.lexeme.chars().map(|c| c as u8).collect::<Vec<_>>();
                 let str = self.ctxt.const_string(&chars, true);
 
-                let global = self.module.add_global(str.get_type(), None, "string");
-                global.set_initializer(&str);
-                global.set_constant(true);
+                let str_global = self.module.add_global(str.get_type(), None, "string");
+                str_global.set_initializer(&str);
+                str_global.set_constant(true);
 
-                global.as_pointer_value().into()
+                let slice = self.ctxt.const_struct(
+                    &[
+                        self.ctxt
+                            .i64_type()
+                            .const_int(chars.len() as u64, false)
+                            .into(),
+                        str_global.as_pointer_value().into(),
+                    ],
+                    false,
+                );
+
+                slice.into()
             }
             Lit::Char(token) => self
                 .lower_type(ty)

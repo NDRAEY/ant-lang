@@ -420,7 +420,7 @@ impl TypeTable {
 
     pub fn string(&mut self) -> TypeId {
         let u8 = self.u8();
-        self.ptr(u8)
+        self.slice(u8)
     }
 
     pub fn struct_(&mut self, id: StructId) -> TypeId {
