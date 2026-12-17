@@ -1,0 +1,17 @@
+print_u8 :: extern "print_u8" |num: u8|;
+print_u16 :: extern "print_u16" |num: u16|;
+print_u32 :: extern "print_u32" |num: u32|;
+print_u64 :: extern "print_u64" |num: u64|;
+print_s8 :: extern "print_s8" |num: s8|;
+print_s16 :: extern "print_s16" |num: s16|;
+print_s32 :: extern "print_s32" |num: s32|;
+print_s64 :: extern "print_s64" |num: s64|;
+print_char :: extern "print_char" |error: s32|;
+print :: extern "print" |text: *s8|;
+println :: extern "println" |text: *s8|;
+eprint :: extern "eprint" |error: *s8|;
+eprintln :: extern "eprintln" |error: *s8|;
+
+print_empty_ln :: || {
+    println("");
+}

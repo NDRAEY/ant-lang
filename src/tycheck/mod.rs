@@ -361,7 +361,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         expectation: Expectation,
     ) -> TypeCheckResult<TypeId> {
         if let Type::Ptr(expected) = self.type_table.get_type(expectation.ty) {
-            if *self.type_table.get_type(*expected) == Type::S32 {
+            if *self.type_table.get_type(*expected) == Type::S8 {
                 Ok(expectation.ty)
             } else {
                 let str = self.type_table.string();
@@ -376,9 +376,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     fn infer_char_lit(&mut self, span: Span, expectation: Expectation) -> TypeCheckResult<TypeId> {
         match self.type_table.get_type(expectation.ty) {
             Type::U8 => Ok(expectation.ty),
-            expected => {
-                Err(self.types_mismatch(expected, &Type::S32, expectation.span, Some(span)))
-            }
+            expected => Err(self.types_mismatch(expected, &Type::S8, expectation.span, Some(span))),
         }
     }
 
@@ -415,11 +413,8 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     ast::Lit::Int(_) => self.type_table.intern_type(Type::S32),
                     ast::Lit::Float(_) => self.type_table.intern_type(Type::F32),
                     ast::Lit::Bool(_) => self.type_table.intern_type(Type::Bool),
-                    ast::Lit::String(_) => {
-                        let s32 = self.type_table.s32();
-                        self.type_table.ptr(s32)
-                    }
-                    ast::Lit::Char(_) => self.type_table.intern_type(Type::S32),
+                    ast::Lit::String(_) => self.type_table.string(),
+                    ast::Lit::Char(_) => self.type_table.intern_type(Type::S8),
                     ast::Lit::Nil => {
                         let void = self.type_table.intern_type(Type::Void);
                         self.type_table.intern_type(Type::Ptr(void))

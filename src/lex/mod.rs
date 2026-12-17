@@ -224,8 +224,8 @@ impl<'a, 'b> Lexer<'a, 'b> {
 
     fn advance_string(&mut self) -> LexResult<Token> {
         // Eating `"`
-        self.advance();
         let start = self.bytes;
+        self.advance();
 
         let mut buffer = String::new();
         while self.current != Some('"') {
@@ -260,8 +260,8 @@ impl<'a, 'b> Lexer<'a, 'b> {
     // todo: merge `advance_string` and `advance_char`
     fn advance_char(&mut self) -> LexResult<Token> {
         // Eating `'`
-        self.advance();
         let start = self.bytes;
+        self.advance();
 
         let mut buffer = String::new();
         while self.current != Some('\'') {

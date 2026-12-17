@@ -1,0 +1,5 @@
+main :: || {
+    print_s32(128 * 14);
+    print_empty_ln();
+    println("Hello, world!");
+}

@@ -1,0 +1,2 @@
+alloc :: extern "alloc" |size: u64|;
+free :: extern "free" |size: u64|;
