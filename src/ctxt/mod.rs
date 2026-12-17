@@ -172,6 +172,8 @@ impl CompileCtxt {
     }
 
     pub fn compile(&mut self) -> Result<(), CompileError> {
+        println!("{:#?}", self.input.files);
+
         let files = self.read()?;
         let ast = self.parse(files)?;
         let resolve_results = self.resolve(ast.into_values().collect())?;
