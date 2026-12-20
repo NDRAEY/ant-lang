@@ -1367,21 +1367,21 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     }
 
     fn check_block(&mut self, block: hir::Block) -> TypeCheckResult<tir::Block> {
-        // 1) Register all constants
+        // 1) Register all constalans
         for stmt in &block.stmts {
             if let hir::StmtKind::Decl(decl) = &stmt.kind
-                && let hir::DeclKind::Const(constant) = &decl.kind
+                && let hir::DeclKind::Const(constalan) = &decl.kind
             {
-                self.register_const_decl(decl.span, constant)?;
+                self.register_const_decl(decl.span, constalan)?;
             }
         }
 
-        // 2) Infer all constant inner types
+        // 2) Infer all constalan inner types
         for stmt in &block.stmts {
             if let hir::StmtKind::Decl(decl) = &stmt.kind
-                && let hir::DeclKind::Const(constant) = &decl.kind
+                && let hir::DeclKind::Const(constalan) = &decl.kind
             {
-                self.infer_const_decl(constant)?;
+                self.infer_const_decl(constalan)?;
             }
         }
 
@@ -1463,14 +1463,14 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     fn register_const_decl(
         &mut self,
         span: Span,
-        constant: &hir::ConstDecl,
+        constalan: &hir::ConstDecl,
     ) -> TypeCheckResult<()> {
-        match &constant.value {
+        match &constalan.value {
             hir::ConstValue::Struct { .. } => {
-                self.register_struct_const_decl(&constant.name, span, constant.sym)
+                self.register_struct_const_decl(&constalan.name, span, constalan.sym)
             }
             hir::ConstValue::Enum { members, .. } => {
-                self.register_enum_const_decl(&constant.name, span, constant.sym, members)
+                self.register_enum_const_decl(&constalan.name, span, constalan.sym, members)
             }
 
             // Note: we're skipping procedures, types and values because
@@ -1489,10 +1489,10 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let type_id = self
             .symbol_types
             .get(&sym)
-            .expect("bug: no type found for registered struct constant");
+            .expect("bug: no type found for registered struct constalan");
         let struct_id = match self.type_table.get_type(*type_id) {
             Type::Comptime(Comptime::Struct(id)) => *id,
-            _ => panic!("bug: invalid comptime type for registered struct constant"),
+            _ => panic!("bug: invalid comptime type for registered struct constalan"),
         };
 
         let fields = fields
@@ -1521,10 +1521,10 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
             let type_id = self
                 .symbol_types
                 .get(&sym)
-                .expect("bug: no type found for registered enum constant");
+                .expect("bug: no type found for registered enum constalan");
             let enum_id = match self.type_table.get_type(*type_id) {
                 Type::Comptime(Comptime::Enum(id)) => *id,
-                _ => panic!("bug: invalid comptime type for registered enum constant"),
+                _ => panic!("bug: invalid comptime type for registered enum constalan"),
             };
 
             let repr_ty_id = self.infer_type_hint(repr)?;
@@ -1584,17 +1584,17 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         Ok(())
     }
 
-    fn infer_const_decl(&mut self, constant: &hir::ConstDecl) -> TypeCheckResult<()> {
-        match &constant.value {
+    fn infer_const_decl(&mut self, constalan: &hir::ConstDecl) -> TypeCheckResult<()> {
+        match &constalan.value {
             hir::ConstValue::Struct { fields } => {
-                self.infer_struct_const_decl(constant.sym, fields)
+                self.infer_struct_const_decl(constalan.sym, fields)
             }
-            hir::ConstValue::Enum { repr: ty, .. } => self.infer_enum_const_decl(constant.sym, ty),
+            hir::ConstValue::Enum { repr: ty, .. } => self.infer_enum_const_decl(constalan.sym, ty),
             hir::ConstValue::Proc { params, result, .. } => {
-                self.infer_proc_const_decl(constant.sym, params, result)
+                self.infer_proc_const_decl(constalan.sym, params, result)
             }
             hir::ConstValue::ExternalProc { params, result, .. } => {
-                self.infer_extern_proc_const_decl(constant.sym, params, result)
+                self.infer_extern_proc_const_decl(constalan.sym, params, result)
             }
 
             // Note: we're skipping values because we need an information
@@ -1613,10 +1613,10 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let type_id = self
             .symbol_types
             .get(&sym)
-            .expect("bug: no type found for registered struct constant");
+            .expect("bug: no type found for registered struct constalan");
         let struct_id = match self.type_table.get_type(*type_id) {
             Type::Comptime(Comptime::Struct(id)) => *id,
-            _ => panic!("bug: invalid comptime type for registered struct constant"),
+            _ => panic!("bug: invalid comptime type for registered struct constalan"),
         };
 
         let struct_ = self.type_table.get_struct(struct_id);
@@ -1648,10 +1648,10 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let type_id = *self
             .symbol_types
             .get(&sym)
-            .expect("bug: no type found for registered enum constant");
+            .expect("bug: no type found for registered enum constalan");
         let enum_id = match self.type_table.get_type(type_id) {
             Type::Comptime(Comptime::Enum(id)) => *id,
-            _ => panic!("bug: invalid comptime type for registered enum constant"),
+            _ => panic!("bug: invalid comptime type for registered enum constalan"),
         };
 
         let enum_ = self.type_table.get_enum(enum_id);
@@ -1850,23 +1850,23 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     fn check_const_decl(
         &mut self,
         span: Span,
-        constant: hir::ConstDecl,
+        constalan: hir::ConstDecl,
     ) -> TypeCheckResult<tir::ConstDecl> {
-        match constant.value {
+        match constalan.value {
             hir::ConstValue::Struct { fields } => {
-                self.check_struct_const_decl(constant.name, constant.sym, fields)
+                self.check_struct_const_decl(constalan.name, constalan.sym, fields)
             }
             hir::ConstValue::Enum { members, .. } => {
-                self.check_enum_const_decl(constant.name, constant.sym, members)
+                self.check_enum_const_decl(constalan.name, constalan.sym, members)
             }
             hir::ConstValue::Proc { params, block, .. } => {
-                self.check_proc_const_decl(span, constant.name, constant.sym, params, block)
+                self.check_proc_const_decl(span, constalan.name, constalan.sym, params, block)
             }
             hir::ConstValue::ExternalProc { name, params, .. } => {
-                self.check_extern_proc_const_decl(constant.name, constant.sym, name, params)
+                self.check_extern_proc_const_decl(constalan.name, constalan.sym, name, params)
             }
             hir::ConstValue::Value(expr) => {
-                self.check_value_const_decl(constant.name, constant.sym, constant.hint, expr)
+                self.check_value_const_decl(constalan.name, constalan.sym, constalan.hint, expr)
             }
         }
     }
@@ -1927,9 +1927,9 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
 
     fn check_decl(&mut self, decl: hir::Decl) -> TypeCheckResult<tir::Decl> {
         match decl.kind {
-            hir::DeclKind::Const(constant) => Ok(tir::Decl {
+            hir::DeclKind::Const(constalan) => Ok(tir::Decl {
                 span: decl.span,
-                kind: tir::DeclKind::Const(self.check_const_decl(decl.span, constant)?),
+                kind: tir::DeclKind::Const(self.check_const_decl(decl.span, constalan)?),
                 init: decl.init,
             }),
             hir::DeclKind::Var(var) => Ok(tir::Decl {
@@ -1975,17 +1975,17 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         // 1) Register all builtins
         self.register_builtins(self.resolved_builtins);
 
-        // 2) Register all constants
+        // 2) Register all constalans
         for decl in &program.declarations {
-            if let hir::DeclKind::Const(constant) = &decl.kind {
-                self.register_const_decl(decl.span, constant)?;
+            if let hir::DeclKind::Const(constalan) = &decl.kind {
+                self.register_const_decl(decl.span, constalan)?;
             }
         }
 
-        // 3) Infer all constant inner types
+        // 3) Infer all constalan inner types
         for decl in &program.declarations {
-            if let hir::DeclKind::Const(constant) = &decl.kind {
-                self.infer_const_decl(constant)?;
+            if let hir::DeclKind::Const(constalan) = &decl.kind {
+                self.infer_const_decl(constalan)?;
             }
         }
 

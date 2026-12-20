@@ -657,7 +657,7 @@ impl<'a> Resolver<'a> {
             .lookup_symbol(span, &const_decl.name)
             .unwrap_or_else(|_| {
                 panic!(
-                    "bug: no constant named `{}` found after declaration",
+                    "bug: no constalan named `{}` found after declaration",
                     const_decl.name
                 )
             });
@@ -757,13 +757,13 @@ impl<'a> Resolver<'a> {
         Ok(symbols)
     }
 
-    fn declare_constant(&mut self, span: Span, decl: &ast::ConstDecl) -> ResolveResult<SymbolId> {
+    fn declare_constalan(&mut self, span: Span, decl: &ast::ConstDecl) -> ResolveResult<SymbolId> {
         self.insert_symbol(span, &decl.name, SymbolKind::Const)
     }
 
     fn declare_decl(&mut self, span: Span, decl: &ast::DeclKind) -> ResolveResult<()> {
-        if let ast::DeclKind::Const(constant) = decl {
-            self.declare_constant(span, constant)?;
+        if let ast::DeclKind::Const(constalan) = decl {
+            self.declare_constalan(span, constalan)?;
         }
 
         Ok(())

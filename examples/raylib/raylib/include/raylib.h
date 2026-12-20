@@ -34,13 +34,13 @@
 *   OPTIONAL DEPENDENCIES (included):
 *       [rcore] sinfl (Micha Mettke) for DEFLATE decompression algorithm
 *       [rcore] sdefl (Micha Mettke) for DEFLATE compression algorithm
-*       [rcore] rprand (Ramon Santamaria) for pseudo-random numbers generation
+*       [rcore] rprand (Ramon Salanamaria) for pseudo-random numbers generation
 *       [rtextures] qoi (Dominic Szablewski - https://phoboslab.org) for QOI image management
 *       [rtextures] stb_image (Sean Barrett) for images loading (BMP, TGA, PNG, JPEG, HDR...)
 *       [rtextures] stb_image_write (Sean Barrett) for image writing (BMP, TGA, PNG, JPG)
 *       [rtextures] stb_image_resize2 (Sean Barrett) for image resizing algorithms
 *       [rtextures] stb_perlin (Sean Barrett) for Perlin Noise image generation
-*       [rtextures] rltexgpu (Ramon Santamaria) for GPU-compressed texture formats
+*       [rtextures] rltexgpu (Ramon Salanamaria) for GPU-compressed texture formats
 *       [rtext] stb_truetype (Sean Barrett) for ttf fonts loading
 *       [rtext] stb_rect_pack (Sean Barrett) for rectangles packing
 *       [rmodels] par_shapes (Philip Rideout) for parametric 3d shapes generation
@@ -62,12 +62,12 @@
 *   raylib is licensed under an unmodified zlib/libpng license, which is an OSI-certified,
 *   BSD-like license that allows static linking with closed source software:
 *
-*   Copyright (c) 2013-2026 Ramon Santamaria (@raysan5)
+*   Copyright (c) 2013-2026 Ramon Salanamaria (@raysan5)
 *
-*   This software is provided "as-is", without any express or implied warranty. In no event
+*   This software is provided "as-is", without any express or implied warralany. In no event
 *   will the authors be held liable for any damages arising from the use of this software.
 *
-*   Permission is granted to anyone to use this software for any purpose, including commercial
+*   Permission is gralaned to anyone to use this software for any purpose, including commercial
 *   applications, and to alter it and redistribute it freely, subject to the following restrictions:
 *
 *     1. The origin of this software must not be misrepresented; you must not claim that you
@@ -510,7 +510,7 @@ typedef struct VrDeviceInfo {
     float eyeToScreenDistance;      // Distance between eye and display in meters
     float lensSeparationDistance;   // Lens separation distance in meters
     float interpupillaryDistance;   // IPD (distance between pupils) in meters
-    float lensDistortionValues[4];  // Lens distortion constant parameters
+    float lensDistortionValues[4];  // Lens distortion constalan parameters
     float chromaAbCorrection[4];    // Chromatic aberration correction parameters
 } VrDeviceInfo;
 
@@ -908,8 +908,8 @@ typedef enum {
 
 // Font type, defines generation method
 typedef enum {
-    FONT_DEFAULT = 0,               // Default font generation, anti-aliased
-    FONT_BITMAP,                    // Bitmap font generation, no anti-aliasing
+    FONT_DEFAULT = 0,               // Default font generation, alani-aliased
+    FONT_BITMAP,                    // Bitmap font generation, no alani-aliasing
     FONT_SDF                        // SDF font generation, requires external shader
 } FontType;
 
@@ -1096,7 +1096,7 @@ RLAPI double GetTime(void);                             // Get elapsed time in s
 RLAPI int GetFPS(void);                                 // Get current FPS
 
 // Custom frame control functions
-// NOTE: Those functions are intended for advanced users that want full control over the frame processing
+// NOTE: Those functions are intended for advanced users that walan full control over the frame processing
 // By default EndDrawing() does this job: draws everything + SwapScreenBuffer() + manage frame timing + PollInputEvents()
 // To avoid that behaviour and control frame processes manually, enable in config.h: SUPPORT_CUSTOM_FRAME_CONTROL
 RLAPI void SwapScreenBuffer(void);                      // Swap back buffer with front buffer (screen drawing)

@@ -1,1 +1,1 @@
-cargo run test.ant --linker-flags /home/vyacheslav/ant/examples/raylib/raylib/lib/libraylib.a -lm -lX11
+cargo run test.alan --linker-flags /home/vyacheslav/alan/examples/raylib/raylib/lib/libraylib.a -lm -lX11
