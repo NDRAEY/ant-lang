@@ -1,3 +1,5 @@
+<img src="assets/astronaut.png" align="right" width="250" alt="Alan astronaut">
+
 ## 💫 Alan
 ... is a small Jai-inspired system programming language
 
