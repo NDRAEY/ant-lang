@@ -30,7 +30,7 @@ pub enum ResolveError {
         #[label("redefinition here...")]
         span: SourceSpan,
     },
-    #[error("name `{name:?}` couldn't be captured")]
+    #[error("name `{name:?}` couldn't be used here")]
     #[diagnostic(code(res::variable_capture))]
     VariableCapture {
         name: String,
