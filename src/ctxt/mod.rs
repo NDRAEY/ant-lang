@@ -122,8 +122,8 @@ impl CompileCtxt {
     }
 
     fn check_repr(&mut self, typecheck_results: &TypeCheckResults) -> Result<(), CompileError> {
-        let mut checker = ReprChecker::new(self, &typecheck_results.types_table);
-        checker.check(&typecheck_results.tir)?;
+        let checker = ReprChecker::new(self, &typecheck_results.types_table);
+        checker.check()?;
 
         Ok(())
     }

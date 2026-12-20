@@ -2,19 +2,19 @@ use crate::{impl_display_for_id, impl_no_hash, lex::span::Span, resolve::symbol:
 use std::fmt::Display;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct TypeId(u32);
+pub struct TypeId(pub u32);
 
 impl_no_hash!(TypeId);
 impl_display_for_id!(TypeId);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct StructId(u32);
+pub struct StructId(pub u32);
 
 impl_no_hash!(StructId);
 impl_display_for_id!(StructId);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct EnumId(u32);
+pub struct EnumId(pub u32);
 
 impl_no_hash!(EnumId);
 impl_display_for_id!(EnumId);
@@ -317,12 +317,16 @@ impl TypeTable {
         self.get_type(l) == self.get_type(r)
     }
 
-    pub fn structs_amount(&self) -> usize {
-        self.structs.len()
+    pub fn types(&self) -> &[Type] {
+        &self.types
     }
 
-    pub fn types_amount(&self) -> usize {
-        self.types.len()
+    pub fn structs(&self) -> &[Struct] {
+        &self.structs
+    }
+
+    pub fn enums(&self) -> &[Enum] {
+        &self.enums
     }
 
     pub fn intern_type(&mut self, ty: Type) -> TypeId {

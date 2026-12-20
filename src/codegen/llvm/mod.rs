@@ -98,7 +98,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             target_data,
             types,
             ty_to_llvm: NoHashMap::with_capacity_and_hasher(
-                types.types_amount(),
+                types.types().len(),
                 BuildNoHashHasher::new(),
             ),
             sym_to_llvm: NoHashMap::with_hasher(BuildNoHashHasher::new()),
