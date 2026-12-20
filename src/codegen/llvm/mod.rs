@@ -18,16 +18,16 @@ use crate::{
     util::NoHashMap,
 };
 use inkwell::{
+    AddressSpace,
     basic_block::BasicBlock,
     builder::Builder,
     context::Context,
     module::{Linkage, Module},
     targets::{TargetData, TargetMachine},
-    types::{BasicMetadataTypeEnum, BasicType, BasicTypeEnum, FunctionType},
+    types::{BasicMetadataTypeEnum, BasicType, BasicTypeEnum, FunctionType, StructType},
     values::{
         ArrayValue, BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue, ValueKind,
     },
-    AddressSpace,
 };
 use nohash_hasher::BuildNoHashHasher;
 use thin_vec::ThinVec;
@@ -663,15 +663,19 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         value: Box<Expr>,
         ty: TypeId,
     ) -> CodegenResult<BasicValueEnum<'llvm>> {
-        let is_value_ty_signed = self.types.get_type(value.ty).is_signed();
+        let from_ty = self.types.get_type(value.ty);
+
+        let is_value_ty_signed = from_ty.is_signed();
         let is_target_ty_signed = self.types.get_type(ty).is_signed();
 
         let value = self
             .lower_expr(*value)?
             .expect("bug: no value for lhs in cast expr");
-        let to_ty = self.lower_type(ty);
 
-        Ok(match (value, to_ty) {
+        let to_ty = self.types.get_type(ty);
+        let to_ty_lowered = self.lower_type(ty);
+
+        Ok(match (value, to_ty_lowered) {
             (BasicValueEnum::IntValue(value), BasicTypeEnum::IntType(to_ty)) => self
                 .builder
                 .build_int_cast_sign_flag(value, to_ty, is_value_ty_signed, "int_to_int")?
@@ -710,6 +714,45 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 .builder
                 .build_pointer_cast(value, to_ty, "ptr_to_ptr")?
                 .into(),
+            (BasicValueEnum::PointerValue(ptr), BasicTypeEnum::StructType(_)) => {
+                assert!(matches!(to_ty, Type::Slice(_)));
+
+                let array_len = match self.types.get_type(from_ty.inner_ty()) {
+                    Type::Array { len, .. } => len,
+                    _ => panic!(
+                        "bug: invalid underlying type inside pointer for `ptr` to `slice` cast"
+                    ),
+                };
+
+                let struct_ty: StructType = self
+                    .ctxt
+                    .struct_type(
+                        &[
+                            self.ctxt.i64_type().into(),
+                            self.ctxt.ptr_type(AddressSpace::default()).into(),
+                        ],
+                        false,
+                    )
+                    .into();
+
+                let value = struct_ty.get_undef();
+
+                let value = self
+                    .builder
+                    .build_insert_value(
+                        value,
+                        self.ctxt.i64_type().const_int(*array_len as u64, false),
+                        0,
+                        "slice.len",
+                    )
+                    .unwrap();
+                let value = self
+                    .builder
+                    .build_insert_value(value, ptr, 1, "slice.data")
+                    .unwrap();
+
+                value.into_struct_value().into()
+            }
             _ => unreachable!(),
         })
     }

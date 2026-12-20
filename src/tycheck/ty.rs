@@ -198,12 +198,27 @@ impl Type {
         matches!(self, Type::Ptr(_))
     }
 
+    pub fn is_slice(&self) -> bool {
+        matches!(self, Type::Slice(_))
+    }
+
+    pub fn is_array(&self) -> bool {
+        matches!(self, Type::Array { .. })
+    }
+
     pub fn is_proc(&self) -> bool {
         matches!(self, Type::Proc { .. })
     }
 
     pub fn is_void(&self) -> bool {
         matches!(self, Type::Void)
+    }
+
+    pub fn inner_ty(&self) -> TypeId {
+        match self {
+            Type::Ptr(ty) | Type::Slice(ty) | Type::Array { ty, .. } => *ty,
+            _ => panic!("bug: no inner type"),
+        }
     }
 }
 

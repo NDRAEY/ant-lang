@@ -1,0 +1,8 @@
+main :: || {
+    a := .[1, 2, 3, 4, 5];
+    b := &a as []s32;
+
+    println("slice len: ");
+    print_u64(b.len);
+    print_empty_ln();
+}

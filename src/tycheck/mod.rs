@@ -842,7 +842,11 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     to_ty.is_num() | to_ty.is_bool()
                 }
             } else if from_ty.is_ptr() {
-                to_ty.is_int() | to_ty.is_ptr()
+                if self.type_table.get_type(from_ty.inner_ty()).is_array() {
+                    to_ty.is_int() | to_ty.is_ptr() | to_ty.is_slice()
+                } else {
+                    to_ty.is_int() | to_ty.is_ptr()
+                }
             } else if from_ty.is_bool() {
                 to_ty.is_num()
             } else {
@@ -998,6 +1002,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         let ty = match self.type_table.get_type(value.ty) {
             Type::Array { ty, .. } => *ty,
             Type::Slice(ty) => *ty,
+            Type::Ptr(ty) => *ty,
             _ => {
                 return Err(TypeCheckError::InvalidIndex {
                     got: self
