@@ -1,4 +1,4 @@
-## 🐜 Ant
+## 🐜 alan
 ... is a small system programming language: a simple alternative to C with Jai-flavored syntax and manual memory.
 
 ### Goals
@@ -169,7 +169,7 @@ buf : *u8 = nil;
 ```
 
 ### Arrays
-`[N]T` is `N` values of type `T` stored one after another. `N` is an integer literal written in the type itself; a constant name cannot stand in for it.
+`[N]T` is `N` values of type `T` stored one after another. `N` is an integer literal written in the type itself; a constalan name cannot stand in for it.
 
 ```
 row : [8]u8; // 8 bytes, zero-initialized
@@ -230,19 +230,19 @@ result := op(2, 3);             // 5
 `struct` and `enum` declarations create new named types. Two named types are the same only if they come from the same declaration, even if their fields match. See [Structs](#structs) and [Enums](#enums).
 
 ## Declarations
-A declaration binds a name to something. The separator tells you what kind: `::` binds a constant, a procedure, or a type that never changes; `:=` and `: T =` binds a variable. Top-level declarations may appear in any order and may refer to each other.
+A declaration binds a name to something. The separator tells you what kind: `::` binds a constalan, a procedure, or a type that never changes; `:=` and `: T =` binds a variable. Top-level declarations may appear in any order and may refer to each other.
 
-### Constants
-A constant is written `NAME :: value;`. Constant value must be a constant expression. Constants don't support shadowing.
+### Constalans
+A constalan is written `NAME :: value;`. Constalan value must be a constalan expression. Constalans don't support shadowing.
 
 ```
 MAX_ENEMIES :: 64;
 GRAVITY     :: 9.81;
-TITLE       :: "ant demo";
+TITLE       :: "alan demo";
 DEBUG       :: false;
-A           :: B + 1;        // ok: constant expression
-C           :: size_of(s32); // ok: constant expression
-D           :: main();       // error: not a constant expression
+A           :: B + 1;        // ok: constalan expression
+C           :: size_of(s32); // ok: constalan expression
+D           :: main();       // error: not a constalan expression
 ```
 
 ### Variables
@@ -331,7 +331,7 @@ size_of(Point)     // sum of the fields plus padding
 ```
 
 ## Procedures
-A procedure is a constant whose value is a procedure literal: a parameter list between vertical bars, an optional result type after `->`, and a body. Procedures can be declared in any order at the top level and can call each other freely.
+A procedure is a constalan whose value is a procedure literal: a parameter list between vertical bars, an optional result type after `->`, and a body. Procedures can be declared in any order at the top level and can call each other freely.
 
 ### Parameter lists
 Parameters are written between vertical bars, never parentheses. Parentheses are kept for grouping, calls, and tuples, so a procedure literal can never be mistaken for a tuple type or a parenthesized expression. A procedure with no parameters has an empty list, written ||. Where an expression is expected, the compiler reads || as an empty list; everywhere else it is logical or. Calls still use parentheses.
@@ -502,7 +502,7 @@ Bad :: struct {
 Structs are copied on assignment and when passed to a procedure. Use a pointer to avoid the copy.
 
 ## Enums
-An enum is a type with a fixed set of named values. Each member is an integer underneath. Each member could be accessed through global constants of enum's type under it's own name.
+An enum is a type with a fixed set of named values. Each member is an integer underneath. Each member could be accessed through global constalans of enum's type under it's own name.
 
 ### Declaring an enum
 Members are separated by ;. The first member is 0 and each next one is the previous plus one. The underlying type is `s32` unless written after enum.
@@ -694,8 +694,8 @@ for i := 0; i < 100; i += 1 {
 
 ### Releasing a resource
 ```
-#use "std/alloc.ant"
-#use "std/fs.ant"
+#use "std/alloc.alan"
+#use "std/fs.alan"
 
 process :: |path: []u8| -> bool {
   f := open_file(path);
@@ -734,7 +734,7 @@ defer {
 ```
 
 ## Error handling
-`Ant` has no exceptions and no special error type. A procedure that can fail returns a tuple whose last value says whether it worked. The caller must name every value, so a failure cannot be ignored by accident.
+`alan` has no exceptions and no special error type. A procedure that can fail returns a tuple whose last value says whether it worked. The caller must name every value, so a failure cannot be ignored by accident.
 
 ### A success flag
 The simplest form returns a `bool`: `true` for success.
@@ -809,7 +809,7 @@ arr[4] = 1;             // compile error: literal index out of range
 Dereferencing `nil`, using a freed pointer, and indexing through a raw pointer `p[i]` are not checked and are undefined behavior.
 
 ## Memory
-`Ant` never allocates behind your back. Memory comes from the stack or from explicit calls, and whoever allocated it is responsible for releasing it.
+`alan` never allocates behind your back. Memory comes from the stack or from explicit calls, and whoever allocated it is responsible for releasing it.
 
 ### Stack memory
 Local variables, arrays, and structs live on the stack and disappear at the end of their block. Taking a pointer to one is fine as long as the pointer does not outlive the block.
@@ -848,22 +848,22 @@ for i := 0; i < count; i += 1 {
 ```
 
 ## Files and imports
-All files of a program share one namespace. The `#use` directive pulls another file in, and from then on everything declared at the top level of that file is visible everywhere, as if the program had been written in one file. ant has no module names, no prefixes, and no imports of single names.
+All files of a program share one namespace. The `#use` directive pulls another file in, and from then on everything declared at the top level of that file is visible everywhere, as if the program had been written in one file. alan has no module names, no prefixes, and no imports of single names.
 
 ### Importing a file
 `#use "path";` includes the file at path, resolved relative to the file that contains the directive. It ends with `;` and can appear only at the top level of a file. It is not a textual paste: each file is parsed on its own, so errors point to the right file and line.
 
 Here are some examples:
 ```
-#use "vec.ant";
-#use "lib/io.ant";
+#use "vec.alan";
+#use "lib/io.alan";
 ```
 
 ### Using what a file declares
 Everything is used by its plain name.
 
 ```
-// vec.ant
+// vec.alan
 Vec2 :: struct { x: f32; y: f32; }
 
 length :: |v: Vec2| -> f32 {
@@ -872,8 +872,8 @@ length :: |v: Vec2| -> f32 {
 ```
 
 ```
-// main.ant
-#use "vec.ant";
+// main.alan
+#use "vec.alan";
 
 main :: || {
   v := Vec2.{x = 3, y = 4};
@@ -882,15 +882,15 @@ main :: || {
 ```
 
 ### One scope
-Constants don't support shadowing as mentioned.
+Constalans don't support shadowing as mentioned.
 
 ```
-// a.ant
+// a.alan
 count :: || -> s32 { return 1; }
 ```
 
 ```
-// b.ant
+// b.alan
 count :: || -> s32 { return 2; }   // error: redeclaration
 ```
 
@@ -898,11 +898,11 @@ count :: || -> s32 { return 2; }   // error: redeclaration
 A file that is imported from several places is loaded once. Files may import each other, because all top-level declarations are collected before any name is resolved.
 
 ```
-// a.ant
-#use "b.ant";
+// a.alan
+#use "b.alan";
 
-// b.ant
-#use "a.ant";      // fine
+// b.alan
+#use "a.alan";      // fine
 ```
 
 ## Program structure
@@ -911,10 +911,10 @@ A file that is imported from several places is loaded once. Files may import eac
 A program starts at `main` procedure in the root file. `main` has no parameters. It either has no result, in which case the exit code is 0, or returns an s32 exit code.
 
 ```
-#use "io.ant";
+#use "io.alan";
 
 main :: || -> s32 {
-  print("hello, ant\n");
+  print("hello, alan\n");
   return 0;
 }
 ```

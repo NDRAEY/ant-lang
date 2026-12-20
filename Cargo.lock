@@ -87,7 +87,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ant"
+name = "alan"
 version = "0.1.0"
 dependencies = [
  "clap",

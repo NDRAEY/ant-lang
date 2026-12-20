@@ -1105,7 +1105,7 @@ impl<'a, 'b> Parser<'a, 'b> {
         Ok(ConstValue::Value(expr))
     }
 
-    fn constant_value(&mut self) -> ParseResult<ConstValue> {
+    fn constalan_value(&mut self) -> ParseResult<ConstValue> {
         match self.peek()?.kind {
             TokenKind::Struct => self.struct_value(),
             TokenKind::Enum => self.enum_value(),
@@ -1150,7 +1150,7 @@ impl<'a, 'b> Parser<'a, 'b> {
             DeclInit::Const => DeclKind::Const(ConstDecl {
                 name: name.lexeme,
                 hint,
-                value: self.constant_value()?,
+                value: self.constalan_value()?,
             }),
             DeclInit::Var => DeclKind::Var(VarDecl {
                 name: name.lexeme,

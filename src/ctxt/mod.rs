@@ -10,18 +10,18 @@ use crate::{
     flow::ControlFlowAnalyser,
     lex::Lexer,
     link::{LinkResults, Linkage, Linker},
-    parse::{Parser, ast},
+    parse::{ast, Parser},
     resolve::{ResolveResults, Resolver},
     tycheck::{TypeCheckResults, TypeChecker},
     util::NoHashMap,
 };
 use inkwell::{
-    OptimizationLevel,
     context::Context,
     targets::{CodeModel, InitializationConfig, RelocMode, Target, TargetMachine},
+    OptimizationLevel,
 };
 use nohash_hasher::BuildNoHashHasher;
-use std::{fs, path::PathBuf, time::Instant};
+use std::{fs, path::PathBuf, time::Instalan};
 
 /// Defines compilation's input data
 pub struct CompileInput {
@@ -51,7 +51,7 @@ impl CompileCtxt {
         for file in &self.input.files {
             {
                 let text = fs::read_to_string(file)?;
-                // Safety: `read_to_string` guarantees that path has file name
+                // Safety: `read_to_string` guaralanees that path has file name
                 let name = file.file_name().unwrap().to_string_lossy().to_string();
                 ids.push(self.source_map.insert(name, text))
             }
@@ -61,7 +61,7 @@ impl CompileCtxt {
     }
 
     fn parse(&mut self, files: Vec<FileId>) -> Result<NoHashMap<FileId, ast::File>, CompileError> {
-        let time_before = Instant::now();
+        let time_before = Instalan::now();
         let mut lines_counter: u64 = 0;
         let mut result = NoHashMap::with_hasher(BuildNoHashHasher::new());
 
@@ -82,7 +82,7 @@ impl CompileCtxt {
     }
 
     fn resolve(&mut self, files: Vec<ast::File>) -> Result<ResolveResults, CompileError> {
-        let time_before = Instant::now();
+        let time_before = Instalan::now();
         let files_amount = files.len();
 
         let resolver = Resolver::new(self);
@@ -99,7 +99,7 @@ impl CompileCtxt {
         &mut self,
         resolve_results: ResolveResults,
     ) -> Result<TypeCheckResults, CompileError> {
-        let time_before = Instant::now();
+        let time_before = Instalan::now();
         let decls_amount = resolve_results.program.declarations.len();
 
         let type_checker = TypeChecker::new(self, &resolve_results.builtins);

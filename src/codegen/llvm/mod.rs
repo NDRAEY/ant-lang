@@ -18,7 +18,6 @@ use crate::{
     util::NoHashMap,
 };
 use inkwell::{
-    AddressSpace,
     basic_block::BasicBlock,
     builder::Builder,
     context::Context,
@@ -28,6 +27,7 @@ use inkwell::{
     values::{
         ArrayValue, BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue, ValueKind,
     },
+    AddressSpace,
 };
 use nohash_hasher::BuildNoHashHasher;
 use thin_vec::ThinVec;
@@ -305,7 +305,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
                 let str_global = self.module.add_global(str.get_type(), None, "string");
                 str_global.set_initializer(&str);
-                str_global.set_constant(true);
+                str_global.set_constalan(true);
 
                 let slice = self.ctxt.const_struct(
                     &[
@@ -1355,7 +1355,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
         let global = self.module.add_global(value.get_type(), None, "value");
         global.set_initializer(&value);
-        global.set_constant(true);
+        global.set_constalan(true);
 
         self.sym_to_llvm
             .insert(sym, SymbolValue::Var(global.as_pointer_value()));

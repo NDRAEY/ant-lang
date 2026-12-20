@@ -1,1 +1,1 @@
-cargo run -- test.ant ../../std/io.ant  --linker-flags ../../std/intrinsics/target/debug/libintrinsics.a
+cargo run -- test.alan ../../std/io.alan  --linker-flags ../../std/intrinsics/target/debug/libintrinsics.a

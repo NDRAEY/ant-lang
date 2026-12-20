@@ -16,7 +16,7 @@ Detailed changes:
 
 [rcore] ADDED: `IsPathDirectory()`, for convenience and more readability at user code by @raysan5
 [rcore] ADDED: `IsPathAbsolute()`, check absolute paths by @raysan5
-[rcore] ADDED: `IsFileHidden()`, check file hidden (OS-dependant) by @raysan5
+[rcore] ADDED: `IsFileHidden()`, check file hidden (OS-dependalan) by @raysan5
 [rcore] REVIEWED: `File*()` functions for consistent return result value by @raysan5 -WARNING-
 [rcore] REVIEWED: Not updating mouse.previousPosition when `SetMousePosition()` #5962 by @raysan5
 [rcore] REVIEWED: Use `rlgl` provided interface instead of `rlsw` direct access by @raysan5
@@ -95,7 +95,7 @@ Detailed changes:
 [rlsw] ADDED: Double buffering support and compiler requirements Pico 2 (#5994) by @NighthowlerStudios
 [rlsw] ADDED: `GL_SHADING_LANGUAGE_VERSION` for `swGetString()` by @raysan5
 [rlsw] REVIEWED: Coerce texture format to framebuffer format (#6235) by @adem482p
-[rlsw] REVIEWED: Variant dispatch refactor and render optimizations (#5996) by @Bigfoot71
+[rlsw] REVIEWED: Varialan dispatch refactor and render optimizations (#5996) by @Bigfoot71
 [rlgl] REVIEWED: `rlGetPixelDataSize()`, fix pixel data size regressions (#5984) by @GideonSerf
 [rlgl] REVIEWED: `rlPushMatrix()`, fix matrix stack overflow (#5935) by @szarta
 [rlgl] REVIEWED: `rlLoadTexture()`, add power-of-two check for GL_REPEAT wrap mode (#5820) by @noinodev
@@ -111,7 +111,7 @@ Detailed changes:
 [rlsw] REVIEWED: Internal functions declarations (#6028) by @Bigfoot71
 [rlsw] REVIEWED: Optimizations for embedded and compiler requirements Pico 2 (#5994) by @NighthowlerStudios
 [rlsw] REVIEWED: Rename public compile-time option prefix to `RLSW_` (#6029) by @Bigfoot71
-[rlsw] REVIEWED: Variant dispatch refactor and other improvements (#5996) by @Bigfoot71
+[rlsw] REVIEWED: Varialan dispatch refactor and other improvements (#5996) by @Bigfoot71
 [rlgl] REVIEWED: Use highp in default vertex shader on OpenGL ES (#6264) by @maiphi
 [rlgl] REVIEWED: Enable highp precision on default fragment shader if supported by @raysan5
 [rshapes] ADDED: `Draw*LinesEx()` functions (#6072) by @MatthewRoush
@@ -156,7 +156,7 @@ Detailed changes:
 [rtextures] REVIEWED: `GetPixelColor()` const by @raysan5
 [rtextures] REVIEWED: `ImageDrawImageEx()`, blending on transparent destinations (#6224) by @Kartikey-cs
 [rtextures] REVIEWED: `ImageKernelConvolution()`, sampling across rows at image edges and unclamped alpha (#6192) by @4RH1T3CT0R7
-[rtext] REVIEWED: BDF loading writing glyphs through a NULL-based pointer (#6198) by @antonsoo
+[rtext] REVIEWED: BDF loading writing glyphs through a NULL-based pointer (#6198) by @alanonsoo
 [rtext] REVIEWED: `LoadFontEx()`, `LoadFontFromMemory()`, additional warnings (#5864) by @CrackedPixel
 [rtext] REVIEWED: `TextToSnake()`, not considering spaces properly by @raysan5
 [rtext] REVIEWED: `TextSubtext()`, fix returning empty string when position is 0 (#5975) by @thiagomucci
@@ -173,7 +173,7 @@ Detailed changes:
 [rmodels] REVIEWED: Change `boneCount` field type to `unsigned int` (#5955) by @lauchimoon
 [rmodels] REVIEWED: GLTF animation interpolation (#6007) by @lassade
 [rmodels] REVIEWED: glTF pose sampled at the end of an animation returning a pose from the start (#6048) by @LeFede
-[rmodels] REVIEWED: `LoadOBJ()`, avoid reading past vertex data on out-of-range face indices (#6199) by @antonsoo
+[rmodels] REVIEWED: `LoadOBJ()`, avoid reading past vertex data on out-of-range face indices (#6199) by @alanonsoo
 [rmodels] REVIEWED: `LoadGLTF()`, use inverse bind matrices for bind pose (#5832) by @fyl2xp1
 [rmodels] REVIEWED: `IsModelValid()` #5780 by @raysan5
 [rmodels] REVIEWED: `GenMeshTorus()`, improved comments (#5934) by @EugenioBarbieriViale
@@ -242,7 +242,7 @@ Detailed changes:
 [bindings] ADDED: raylib component pascal/oberon2 bindings (#6055) by @RobertFlexx
 [bindings] ADDED: raylib binding for modula 2 and 3 (#6068) by @RobertFlexx
 [bindings] ADDED: raystar (#6075) by @RobertFlexx
-[bindings] UPDATED: vala-vapi to raylib 6.0 (#5789) by @edwood-grant
+[bindings] UPDATED: vala-vapi to raylib 6.0 (#5789) by @edwood-gralan
 [bindings] UPDATED: raylib_dart to raylib 6.0 (#5917) by @dzylikecode
 [bindings] UPDATED: raylib4fb to raylib 6.0 (#5813) by @mudhairless
 [bindings] UPDATED: raylib-d to raylib 6.0 (#5799) by @schveiguy
@@ -615,7 +615,7 @@ Detailed changes:
 [rmodels] ADDED: Support CPU animation in OpenGL 1.1 (#4925) by @JeffM2501
 [rmodels] REMOVED: `DrawModelPoints()` and `DrawModelPointsEx()`, moved to an example (#5697) by @maiconpintoabreu -WARNING-
 [rmodels] RENAMED: Skinning shader variables (new default naming) by @raysan5
-[rmodels] REVIEWED: glTF animation framerate calculation (#4472, #5445) by @TheLazyIndianTechie
+[rmodels] REVIEWED: glTF animation framerate calculation (#4472, #5445) by @TheLazyIndialanechie
 [rmodels] REVIEWED: Assign meshes without bone weights to the bone they are attached to so they animate by @Jeffm2501
 [rmodels] REVIEWED: Out of bound memory read in `Material.maps` (#5534) by @Sumethh
 [rmodels] REVIEWED: Segfaults with animation system (#4635) by @JettMonstersGoBoom
@@ -677,9 +677,9 @@ Detailed changes:
 [raymath] REVIEWED: Fix C++ operator overloads (#4535) by @ListeriaM
 [raymath] REVIEWED: Vector2Angle(), detailed documentation (#4556) by @mrjonjonjon
 [raymath] REVIEWED: Wrap float3 and float16 for consistency with other types (#5540) by @n-s-kiselev
-[raymath] REVIEWED: `HalfToFloat()`, fix mantissa hex value by @backspaceoverload
+[raymath] REVIEWED: `HalfToFloat()`, fix malanissa hex value by @backspaceoverload
 [raymath] REVIEWED: `MatrixCompose()` by @raysan5
-[raymath] REVIEWED: `MatrixDeterminant()` #4780 by @raysan5
+[raymath] REVIEWED: `MatrixDeterminalan()` #4780 by @raysan5
 [raymath] REVIEWED: `MatrixDecompose()` removes shear (#5201) by @ArmanOmmid
 [raymath] REVIEWED: `MatrixMultiply()` intrinsics support: SSE (#5427) by @mcdubhghlas
 [raymath] REVIEWED: `QuaternionFromVector3ToVector3()` (#5508) by @The4codeblocks
@@ -783,7 +783,7 @@ Detailed changes:
 [examples] ADDED: `shapes_math_angle_rotation` (#5236) by @krispysnacc
 [examples] ADDED: `shapes_math_sine_cosine` (#5257) by @Jopestpe
 [examples] ADDED: `shapes_mouse_trail` (#5246) by @balamurugan
-[examples] ADDED: `shapes_particles` (#5260) by @JordSant
+[examples] ADDED: `shapes_particles` (#5260) by @JordSalan
 [examples] ADDED: `shapes_penrose_tile` (#5376) by @davidbuzatto
 [examples] ADDED: `shapes_pie_chart` (#5227) by @GideonSerf
 [examples] ADDED: `shapes_recursive_tree` (#5229) by @Jopestpe
@@ -796,7 +796,7 @@ Detailed changes:
 [examples] ADDED: `text_strings_management` (#5379) by @davidbuzatto
 [examples] ADDED: `text_words_alignment` (#5254) by @themushroompirates
 [examples] ADDED: `textured_clipboard_image` (#5604) by @maiconpintoabreu
-[examples] ADDED: `textures_cellular_automata` (#5395) by @JordSant
+[examples] ADDED: `textures_cellular_automata` (#5395) by @JordSalan
 [examples] ADDED: `textures_frame_buffer_rendering` (#5468) by @jackboakes
 [examples] ADDED: `textures_magnifying_glass` (#5587) by @dgamebillda
 [examples] ADDED: `textures_screen_buffer` (#5357) by @agnis16
@@ -810,9 +810,9 @@ Detailed changes:
 [examples] ADDED: `models_tesseract` by @raysan5
 [examples] ADDED: `shaders_render_depth_texture` by @luis605
 [examples] ADDED: `shaders_ascii_rendering` (#5213) by @maiconpintoabreu
-[examples] ADDED: `shaders_color_correction` (#5307) by @JordSant
-[examples] ADDED: `shaders_game_of_life` (#5394) by @JordSant
-[examples] ADDED: `shaders_mandelbrot_set` (#5282) by @JordSant
+[examples] ADDED: `shaders_color_correction` (#5307) by @JordSalan
+[examples] ADDED: `shaders_game_of_life` (#5394) by @JordSalan
+[examples] ADDED: `shaders_mandelbrot_set` (#5282) by @JordSalan
 [examples] ADDED: `shaders_normalmap` by @Sir-Irk
 [examples] ADDED: `shaders_rounded_rectangle` (#4719) by @anstropleuton
 [examples] ADDED: `shaders_view_depth` (luis605)
@@ -942,11 +942,11 @@ Detailed changes:
 [examples] REVIEWED: `shaders_deferred_render` by @raysan5
 [examples] REVIEWED: `shaders_deferred_rendering` by @raysan5
 [examples] REVIEWED: `shaders_game_of_life` by @raysan5
-[examples] REVIEWED: `shaders_game_of_life` for web (#5399) by @JordSant
+[examples] REVIEWED: `shaders_game_of_life` for web (#5399) by @JordSalan
 [examples] REVIEWED: `shaders_hybrid_rendering`, shaders issues by @raysan5
 [examples] REVIEWED: `shaders_julia_set` by @raysan5
-[examples] REVIEWED: `shaders_mandelbrot_set` (#5310) by @JordSant
-[examples] REVIEWED: `shaders_mandelbrot_set` for WebGL (#5286) by @JordSant
+[examples] REVIEWED: `shaders_mandelbrot_set` (#5310) by @JordSalan
+[examples] REVIEWED: `shaders_mandelbrot_set` for WebGL (#5286) by @JordSalan
 [examples] REVIEWED: `shaders_mesh_instancing` by @raysan5
 [examples] REVIEWED: `shaders_multi_sample2d` by @raysan5
 [examples] REVIEWED: `shaders_normal_map` by @raysan5
@@ -1150,7 +1150,7 @@ Detailed changes:
 [rcore] ADDED: Working directory info at initialization by @raysan5
 [rcore] ADDED: `GetClipboardImage()`, supported by multiple backends (#4459) by @evertonse
 [rcore] ADDED: `MakeDirectory()`, supporting recursive directory creation by @raysan5
-[rcore] ADDED: `ComputeSHA1()` (#4390) by @Anthony Carbajal
+[rcore] ADDED: `ComputeSHA1()` (#4390) by @alanhony Carbajal
 [rcore] ADDED: `ComputeCRC32()` and `ComputeMD5()` by @raysan5
 [rcore] ADDED: `GetKeyName()` (#4161) by @MrScautHD
 [rcore] ADDED: `IsFileNameValid()` by @raysan5
@@ -1161,9 +1161,9 @@ Detailed changes:
 [rcore] REVIEWED: `LoadDirectoryFilesEx()`/`ScanDirectoryFiles()`, support directory on filter (#4302) by @foxblock
 [rcore] REVIEWED: Update comments on fullscreen and boderless window to describe what they do (#4280) by @Jeffm2501
 [rcore] REVIEWED: Correct processing of mouse wheel on Automation events #4263 by @raysan5
-[rcore] REVIEWED: Fix gamepad axis movement and its automation event recording (#4184) by @maxmutant
+[rcore] REVIEWED: Fix gamepad axis movement and its automation event recording (#4184) by @maxmutalan
 [rcore] REVIEWED: Do not set RL_TEXTURE_FILTER_LINEAR when high dpi flag is enabled (#4189) by @Dave Green
-[rcore] REVIEWED: `GetScreenWidth()`/`GetScreenHeight()` (#4074) by @Anthony Carbajal
+[rcore] REVIEWED: `GetScreenWidth()`/`GetScreenHeight()` (#4074) by @alanhony Carbajal
 [rcore] REVIEWED: Initial window dimensions checks (#3950) by @Christian Haas
 [rcore] REVIEWED: Set default init values for random #3954 by @raysan5
 [rcore] REVIEWED: Window positioning, avoid out-of-screen window-bar by @raysan5
@@ -1231,7 +1231,7 @@ Detailed changes:
 [rcore][Android] REVIEWED: Allow main() to return it its caller on configuration changes (#4288) by @Hesham Abourgheba
 [rcore][Android] REVIEWED: Replace deprecated Android function ALooper_pollAll with ALooper_pollOnce (#4275) by @Menno van der Graaf
 [rcore][Android] REVIEWED: `PollInputEvents()`, register previous gamepad events (#3910) by @Aria
-[rcore][Android] REVIEWED: Fix Android keycode translation and duplicate key constants (#3733) by @M374LX
+[rcore][Android] REVIEWED: Fix Android keycode translation and duplicate key constalans (#3733) by @M374LX
 [rcore][DRM] ADDED: uConsole keys mapping (#4297) by @carverdamien
 [rcore][DRM] ADDED: `GetMonitorWidth/Height()` (#3956) by @gabriel-marques
 [rcore][DRM] REVIEWED: `IsMouseButtonUp()` (#3611) by @ubkp
@@ -1273,23 +1273,23 @@ Detailed changes:
 [rlgl] REVIEWED: Expose glad functions when building raylib as a shared lib (#3572) by @Peter0x44
 [rlgl] REVIEWED: Fix version info in rlgl.h (#3558) by @schveiguy
 [rlgl] REVIEWED: Use the vertex color to the base shader in GLSL330 (#4431) by @Jeffm2501
-[rcamera] REVIEWED: Make camera movement independant of framerate (#4247) by @hanaxars -WARNING-
-[rcamera] REVIEWED: Updated camera speeds with GetFrameTime() (#4362) by @Anthony Carbajal
+[rcamera] REVIEWED: Make camera movement independalan of framerate (#4247) by @hanaxars -WARNING-
+[rcamera] REVIEWED: Updated camera speeds with GetFrameTime() (#4362) by @alanhony Carbajal
 [rcamera] REVIEWED: `UpdateCamera()`, added CAMERA_CUSTOM check (#3938) by @Tomas Fabrizio Orsi
 [rcamera] REVIEWED: Support mouse/keyboard and gamepad coexistence for input (#3579) by @ubkp
 [rcamera] REVIEWED: Cleaned away unused macros(#3762) by @Brian-ED
 [rcamera] REVIEWED: Fix for free camera mode (#3603) by @lesleyrs
 [rcamera] REVIEWED: `GetCameraRight()` (#3784) by @Danil
 [raymath] ADDED: C++ operator overloads for common math function (#4385) by @Jeffery Myers  -WARNING-
-[raymath] ADDED: Vector4 math functions and Vector2 variants of some Vector3 functions (#3828) by @Bowserinator
+[raymath] ADDED: Vector4 math functions and Vector2 varialans of some Vector3 functions (#3828) by @Bowserinator
 [raymath] REVIEWED: Fix MSVC warnings/errors in C++ (#4125) by @Jeffm2501
 [raymath] REVIEWED: Add extern "C" to raymath header for C++ (#3978) by @Jeffm2501
-[raymath] REVIEWED: `QuaternionFromAxisAngle()`, remove redundant axis length calculation (#3900) by @jtainer
+[raymath] REVIEWED: `QuaternionFromAxisAngle()`, remove redundalan axis length calculation (#3900) by @jtainer
 [raymath] REVIEWED: `Vector3Perpendicular()`, avoid implicit conversion from float to double (#3799) by @João Foscarini
 [raymath] REVIEWED: `MatrixDecompose()`, incorrect output for certain scale and rotations (#4461) by @waveydave
 [raymath] REVIEWED: Small code refactor (#3753) by @Idir Carlos Aliane
 [rshapes] ADDED: `CheckCollisionCircleLine()` (#4018) by @kai-z99
-[rshapes] REVIEWED: Multisegment Bezier splines (#3744) by @Santiago Pelufo
+[rshapes] REVIEWED: Multisegment Bezier splines (#3744) by @Salaniago Pelufo
 [rshapes] REVIEWED: Expose shapes drawing texture and rectangle (#3677) by @Jeffm2501
 [rshapes] REVIEWED: `DrawLine()` #4075 by @raysan5
 [rshapes] REVIEWED: `DrawPixel()` drawing by @raysan5
@@ -1305,7 +1305,7 @@ Detailed changes:
 [rshapes] REVIEWED: `CheckCollisionPointRec()` by @raysan5
 [rshapes] REVIEWED: `CheckCollisionPointCircle()`, new implementation (#4135) by @kai-z99
 [rshapes] REVIEWED: `CheckCollisionCircles()`, optimized (#4065) by @kai-z99
-[rshapes] REVIEWED: `CheckCollisionPointPoly()` (#3750) by @Antonio Raúl
+[rshapes] REVIEWED: `CheckCollisionPointPoly()` (#3750) by @alanonio Raúl
 [rshapes] REVIEWED: `CheckCollisionCircleRec()` (#3584) by @ubkp
 [rshapes] REVIEWED: Add more detail to function comment (#4344) by @Jeffm2501
 [rshapes] REVIEWED: Functions that draw point arrays take them as const (#4051) by @Jeffm2501
@@ -1366,7 +1366,7 @@ Detailed changes:
 [rmodels] ADDED: GPU skinning support for models animations (#4321) by @Daniel Holden -WARNING-
 [rmodels] ADDED: Support 16-bit unsigned short vec4 format for gltf joint loading (#3821) by @Gary M
 [rmodels] ADDED: Support animation names for the m3d model format (#3714) by @kolunmi
-[rmodels] ADDED: `DrawModelPoints()`, more performant point cloud rendering (#4203) by @Reese Gallagher
+[rmodels] ADDED: `DrawModelPoints()`, more performalan point cloud rendering (#4203) by @Reese Gallagher
 [rmodels] ADDED: `ExportMeshAsCode()` by @raysan5
 [rmodels] REVIEWED: Multiple updates to gltf loading, improved macro (#4373) by @Harald Scheirich
 [rmodels] REVIEWED: `LoadOBJ()`, correctly split obj meshes by material (#4285) by @Jeffm2501
@@ -1416,27 +1416,27 @@ Detailed changes:
 [examples] ADDED: `shapes_rectangle_advanced `, implementing `DrawRectangleRoundedGradientH()` (#4435) by @Everton Jr.
 [examples] ADDED: `models_bone_socket` (#3833) by @iP
 [examples] ADDED: `shaders_vertex_displacement` (#4186) by @Alex ZH
-[examples] ADDED: `shaders_shadowmap` (#3653) by @TheManTheMythTheGameDev
+[examples] ADDED: `shaders_shadowmap` (#3653) by @TheMalanheMythTheGameDev
 [examples] REVIEWED: `core_2d_camera_platformer` by @raysan5
 [examples] REVIEWED: `core_2d_camera_mouse_zoom`, use logarithmic scaling for a 2d zoom functionality (#3977) by @myQwil
 [examples] REVIEWED: `core_input_gamepad_info`, all buttons displayed within the window (#4241) by @Asdqwe
 [examples] REVIEWED: `core_input_gamepad_info`, show ps3 controller (#4040) by @Konrad Gutvik Grande
 [examples] REVIEWED: `core_input_gamepad`, add drawing for generic gamepad (#4424) by @Asdqwe
 [examples] REVIEWED: `core_input_gamepad`, add deadzone handling (#4422) by @Asdqwe
-[examples] REVIEWED: `shapes_bouncing_ball` (#4226) by @Anthony Carbajal
+[examples] REVIEWED: `shapes_bouncing_ball` (#4226) by @alanhony Carbajal
 [examples] REVIEWED: `shapes_following_eyes` (#3710) by @Hongyu Ouyang
 [examples] REVIEWED: `shapes_draw_rectangle_rounded` by @raysan5
 [examples] REVIEWED: `shapes_draw_ring`, fix other examples (#4211) by @kai-z99
 [examples] REVIEWED: `shapes_lines_bezier` by @raysan5
 [examples] REVIEWED: `textures_image_kernel` #3556 by @raysan5
-[examples] REVIEWED: `text_input_box` (#4229) by @Anthony Carbajal
-[examples] REVIEWED: `text_writing_anim` (#4230) by @Anthony Carbajal
+[examples] REVIEWED: `text_input_box` (#4229) by @alanhony Carbajal
+[examples] REVIEWED: `text_writing_anim` (#4230) by @alanhony Carbajal
 [examples] REVIEWED: `models_billboard` by @raysan5
 [examples] REVIEWED: `models_cubicmap` by @raysan5
 [examples] REVIEWED: `models_point_rendering` by @raysan5
-[examples] REVIEWED: `models_box_collisions` (#4224) by @Anthony Carbajal
+[examples] REVIEWED: `models_box_collisions` (#4224) by @alanhony Carbajal
 [examples] REVIEWED: `models_skybox`, do not use HDR by default (#4115) by @Jeffm2501
-[examples] REVIEWED: `shaders_basic_pbr` (#4225) by @Anthony Carbajal
+[examples] REVIEWED: `shaders_basic_pbr` (#4225) by @alanhony Carbajal
 [examples] REVIEWED: `shaders_palette_switch` by @raysan5
 [examples] REVIEWED: `shaders_hybrid_render` (#3908) by @Yousif
 [examples] REVIEWED: `shaders_lighting_instancing`, fix vertex shader (#4056) by @karl
@@ -1444,20 +1444,20 @@ Detailed changes:
 [examples] REVIEWED: `shaders_shadowmap`, fix shaders for GLSL 1.20 (#4167) by @CDM15y
 [examples] REVIEWED: `shaders_deferred_render` (#3655) by @JettMonstersGoBoom
 [examples] REVIEWED: `shaders_basic_pbr` (#3621) by @afanolovcic
-[examples] REVIEWED: `shaders_basic_pbr`, remove dependencies (#3649) by @TheManTheMythTheGameDev
+[examples] REVIEWED: `shaders_basic_pbr`, remove dependencies (#3649) by @TheMalanheMythTheGameDev
 [examples] REVIEWED: `shaders_basic_pbr`, added more comments by @raysan5
 [examples] REVIEWED: `shaders_gpu_skinning`, to work with OpenGL ES 2.0 #4412 by @raysan5
 [examples] REVIEWED: `shaders_model_shader`, use free camera (#4428) by @IcyLeave6109
 [examples] REVIEWED: `audio_stream_effects` (#3618) by @lipx
 [examples] REVIEWED: `audio_raw_stream` (#3624) by @riadbettole
-[examples] REVIEWED: `audio_mixed_processor` (#4214) by @Anthony Carbajal
+[examples] REVIEWED: `audio_mixed_processor` (#4214) by @alanhony Carbajal
 [examples] REVIEWED: `raylib_opengl_interop`, fix building on PLATFORM_DESKTOP_SDL (#3826) by @Peter0x44
-[examples] REVIEWED: Update examples missing UnloadTexture() calls (#4234) by @Anthony Carbajal
+[examples] REVIEWED: Update examples missing UnloadTexture() calls (#4234) by @alanhony Carbajal
 [examples] REVIEWED: Added GLSL 100 and 120 shaders to lightmap example (#3543) by @Jussi Viitala
-[examples] REVIEWED: Set FPS to always 60 in all exampels (#4235) by @Anthony Carbajal
+[examples] REVIEWED: Set FPS to always 60 in all exampels (#4235) by @alanhony Carbajal
 [build] REVIEWED: Makefile by @raysan5
 [build] REVIEWED: Makefile, fix wrong flag #3593 by @raysan5
-[build] REVIEWED: Makefile, disable wayland by default (#4369) by @Anthony Carbajal
+[build] REVIEWED: Makefile, disable wayland by default (#4369) by @alanhony Carbajal
 [build] REVIEWED: Makefile, VSCode, fix to support multiple .c files (#4391) by @Alan Arrecis
 [build] REVIEWED: Makefile, fix -Wstringop-truncation warning (#4096) by @Peter0x44
 [build] REVIEWED: Makefile, fix issues for RGFW on Linux/macOS (#3969) by @colleagueRiley
@@ -1467,7 +1467,7 @@ Detailed changes:
 [build] REVIEWED: Makefile, update emsdk paths to latest versions by @raysan5
 [build] REVIEWED: Makefile examples, align /usr/local with /src Makefile (#4286) by @Tchan0
 [build] REVIEWED: Makefile examples, added `textures_image_kernel` (#3555) by @Sergey Zapunidi
-[build] REVIEWED: Makefile examples (#4209) by @Anthony Carbajal
+[build] REVIEWED: Makefile examples (#4209) by @alanhony Carbajal
 [build] REVIEWED: Makefile examples, to work on NetBSD (#4438) by @NishiOwO
 [build] REVIEWED: Makefile examples, WebGL2 (OpenGL ES 3.0) backend flags #4330 by @raysan5
 [build] REVIEWED: Makefile examples, web building (#4434) by @Asdqwe
@@ -1524,7 +1524,7 @@ Detailed changes:
 [build] REVIEWED: Fix fix-build-paths (#3849) by @Caleb Barger
 [build] REVIEWED: Fix build paths (#3835) by @Steve Biedermann
 [build] REVIEWED: Fix VSCode sample project for macOS (#3666) by @Tim Romero
-[build] REVIEWED: Fix some warnings on web builds and remove some redundant flags (#4069) by @Lázaro Albuquerque
+[build] REVIEWED: Fix some warnings on web builds and remove some redundalan flags (#4069) by @Lázaro Albuquerque
 [build] REVIEWED: Fix examples not building with gestures system disabled (#4020) by @Sprix
 [build] REVIEWED: Fix GLFW runtime platform detection (#3863) by @M374LX
 [build] REVIEWED: Fix DRM cross-compile without sysroot (#3839) by @Christian W. Zuckschwerdt
@@ -1584,7 +1584,7 @@ Detailed changes:
 [external] REVIEWED: rl_gputex, correctly load mipmaps from DDS files (#4399) by @Not-Nik
 [external] REVIEWED: stb_image_resize2, dix vld1q_f16 undeclared in arm (#4309) by @masnm
 [external] REVIEWED: miniaudio, fix library and Makefile for NetBSD (#4212) by @NishiOwO
-[external] REVIEWED: raygui, update to latest version 4.5-dev (#4238) by @Anthony Carbajal
+[external] REVIEWED: raygui, update to latest version 4.5-dev (#4238) by @alanhony Carbajal
 [external] REVIEWED: jar_xml, replace unicode characters by ascii characters to avoid warning in MSVC (#4196) by @RicoP
 [external] REVIEWED: vox_loader, normals and new voxels shader (#3843) by @johann nadalutti
 [parser] REVIEWED: README.md, to mirror fixed help text (#4336) by @Daniil Kisel
@@ -1669,7 +1669,7 @@ Detailed changes:
 [rshapes] ADDED: DrawCircleLinesV() for consistency (#3452) by @Peter0x44
 [rshapes] REVIEWED: DrawSplineCatmullRom() by @raysan5
 [rshapes] REVIEWED: Minor fix in DrawLineBezier* (#3006) by @eternalStudent
-[rshapes] REVIEWED: GetCollisionRec(), more performant (#3052) by @manuel5975p
+[rshapes] REVIEWED: GetCollisionRec(), more performalan (#3052) by @manuel5975p
 [rshapes] REVIEWED: Fix off-by-one error in CheckCollisionPointRec() (#3022) by @dbechrd
 [rtextures] ADDED: Basic SVG loading support (#2738) by @bXi
 [rtextures] ADDED: Support 16-Bit HDR textures (#3220) by @Not-Nik
@@ -1729,7 +1729,7 @@ Detailed changes:
 [raymath] ADDED: EPSILON macro to each function requiring it (#3330) by @Brian-ED
 [raymath] REVIEWED: Usage of 'sinf()' and 'cosf()' to be correct (#3181) by @RokasPuzonas
 [raymath] REVIEWED: Slightly optimized Vector3Normalize() (#2982) by @RicoP
-[raymath] REVIEWED: Comment to clarify raymath semantics by @raysan5
+[raymath] REVIEWED: Comment to clarify raymath semalanics by @raysan5
 [raymath] REVIEWED: Comment about Matrix conventions by @raysan5
 [raymath] REVIEWED: Vector2Angle() and Vector2LineAngle() (#3396) by @Murlocohol
 [rgestures] REVIEWED: Optimize and simplify the gesture system (#3190) by @ubkp
@@ -2090,7 +2090,7 @@ Detailed changes:
 [rlgl] REVIEWED: Fix scissor mode on macOS (#2170) by @ArnaudValensi
 [rlgl] REVIEWED: Clear SSBO buffers on loading (#2185)
 [rlgl] REVIEWED: rlLoadShaderCode(), improved shader loading code
-[rlgl] REVIEWED: Comment notes about custom blend modes (#2260) by @glorantq
+[rlgl] REVIEWED: Comment notes about custom blend modes (#2260) by @gloralanq
 [rlgl] REVIEWED: rlGenTextureMipmaps()
 [rlgl] REVIEWED: rlTextureParameters()
 [raymath] ADDED: Wrap() (#2522) by @Tekkitslime
@@ -2243,7 +2243,7 @@ Release:     raylib 4.0 - 8th Anniversary Edition (05 November 2021)
 KEY CHANGES:
  - Naming consistency and coherency: Complete review of the library: syntax, naming, comments, decriptions, logs...
  - Event Automation System: Support for input events recording and automatic re-playing, useful for automated testing and more!
- - Custom game-loop control: Intended for advanced users that want to control the events polling and the timming mechanisms
+ - Custom game-loop control: Intended for advanced users that walan to control the events polling and the timming mechanisms
  - rlgl 4.0: Completely decoupling from platform layer and raylib, intended for standalone usage as single-file header-only
  - raymath 1.5: Complete review following new conventions, to make it more portable and self-contained
  - raygui 3.0: Complete review and official new release, more portable and self-contained, intended for tools development
@@ -2266,7 +2266,7 @@ Detailed changes:
 [core] REVIEWED: Support mouse wheel on x-axis (#1948)
 [core] REVIEWED: DisableCursor() on web by registering an empty mouse click event function in emscripten (#1900) by @grenappels
 [core] REVIEWED: LoadShader() and default locations and descriptions
-[core] REVIEWED: LoadShaderFromMemory() (#1851) by @Ruminant
+[core] REVIEWED: LoadShaderFromMemory() (#1851) by @Ruminalan
 [core] REVIEWED: WaitTime(), avoid global variables dependency to make the function is self-contained (#1841)
 [core] REVIEWED: SetWindowSize() to work on web (#1847) by @nikki93
 [core] REVIEWED: Raspberry RPI/DRM keyboard blocking render loop (#1879) @luizpestana
@@ -2296,7 +2296,7 @@ Detailed changes:
 [text] ADDED: Security check in case of not valid font
 [text] ADDED: `GetGlyphInfo()` to get glyph info for a specific codepoint
 [text] ADDED: `GetGlyphAtlasRec()` to get glyph rectangle within the generated font atlas
-[text] ADDED: DrawTextPro() with text rotation support, WARNING: DrawTextPro() requires including `rlgl.h`, before it was only dependant on `textures` module.
+[text] ADDED: DrawTextPro() with text rotation support, WARNING: DrawTextPro() requires including `rlgl.h`, before it was only dependalan on `textures` module.
 [text] ADDED: UnloadCodepoints() to safely free loaded codepoints
 [text] REMOVED: DrawTextRec() and DrawTextRecEx(), moved to example, those functions could be very specific depending on user needs so it's better to give the user the full source in case of special requirements instead of allowing a function with +10 input parameters.
 [text] RENAMED: struct `CharInfo` to `GlyphInfo`, actually that's the correct naming for the data contained. It contains the character glyph metrics and the glyph image; in the past it also contained rectangle within the font atlas but that data has been moved to `Font` struct directly, so, `GlyphInfo` is a more correct name.
@@ -2529,7 +2529,7 @@ Detailed changes:
 [raymath] REVIEWED: Some functions consistency (#1197) by @Not-Nik
 [raymath] REVIEWED: QuaternionFromVector3ToVector3() (#1263) by @jvocaturo
 [raymath] REVIEWED: MatrixLookAt(), optimized (#1442) by @RandomErrorMessage
-[shapes] ADDED: CheckCollisionLines(), by @Elkantor
+[shapes] ADDED: CheckCollisionLines(), by @Elkalanor
 [text] Avoid [textures] functions dependencies
 [text] ADDED: Config flag: SUPPORT_TEXT_MANIPULATION
 [text] ADDED: LoadFontFromMemory() (TTF only) (#1327)
@@ -2778,7 +2778,7 @@ Detailed changes:
 [models] ADDED: DrawPoint3D() - Draw a point in 3D space, actually a small line, by @ProfJski
 [models] ADDED: Multi texture support for materials in GLTF format, by @Gamerfiend, @chriscamacho
 [models] REVIEWED: LoadGLTF(), fixed memory leak, by @jubalh
-[models] REVIEWED: LoadIQM(), support multiple animations loading, by @culacant
+[models] REVIEWED: LoadIQM(), support multiple animations loading, by @culacalan
 [models] REVIEWED: GetCollisionRayModel(), to avoid pointers
 [models] REVIEWED: CheckCollisionRay*(), parameters renamed
 [models] REVIEWED: UnloadMesh(), to avoid pointers
@@ -2786,7 +2786,7 @@ Detailed changes:
 [models] REVIEWED: UpdateModelAnimation(), added security checks
 [models] REVIEWED: Multiple fixes on models loading, by @jubalh
 [models] REVIEWED: Normals updated when using animated meshes, by @@las3rlars
-[models] REVIEWED: Compilation when the SUPPORT_MESH_GENERATION not set, by @@Elkantor
+[models] REVIEWED: Compilation when the SUPPORT_MESH_GENERATION not set, by @@Elkalanor
 [raudio] ADDED: Multi-channel audio playing, by @chriscamacho
 [raudio] REMOVED: LoadWaveEx()
 [raudio] RENAMED: IsAudioBufferProcessed() to IsAudioStreamProcessed()

@@ -1,10 +1,13 @@
-## 🐜 Ant
+## 💫 Alan
 ... is a small Jai-inspired system programming language
 
-## Example
-```jai
-#use "io.ant";
+⚠️ Alan is in prototype phase.
 
+🚧 Work in progress - the core of the language is mostly functional,
+but parts of the standard library are still unfinished.
+
+## Example
+```alan
 main :: || {
   greetings := .[
     "Hello, Sailor!",
@@ -19,4 +22,8 @@ main :: || {
     println("Hello, world!");
   }
 }
+```
+
+```shell
+alan main.ln ./std/io.ln
 ```
