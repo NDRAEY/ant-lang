@@ -317,6 +317,10 @@ impl TypeTable {
         self.get_type(l) == self.get_type(r)
     }
 
+    pub fn structs_amount(&self) -> usize {
+        self.structs.len()
+    }
+
     pub fn types_amount(&self) -> usize {
         self.types.len()
     }

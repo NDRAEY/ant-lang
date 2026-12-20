@@ -5,6 +5,7 @@ pub mod flow;
 pub mod lex;
 pub mod link;
 pub mod parse;
+pub mod repr;
 pub mod resolve;
 pub mod tycheck;
 pub mod util;

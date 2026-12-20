@@ -11,6 +11,7 @@ use crate::{
     lex::Lexer,
     link::{LinkResults, Linkage, Linker},
     parse::{Parser, ast},
+    repr::ReprChecker,
     resolve::{ResolveResults, Resolver},
     tycheck::{TypeCheckResults, TypeChecker},
     util::NoHashMap,
@@ -120,6 +121,13 @@ impl CompileCtxt {
         Ok(())
     }
 
+    fn check_repr(&mut self, typecheck_results: &TypeCheckResults) -> Result<(), CompileError> {
+        let mut checker = ReprChecker::new(self, &typecheck_results.types_table);
+        checker.check(&typecheck_results.tir)?;
+
+        Ok(())
+    }
+
     fn codegen<'llvm>(
         &mut self,
         typecheck_results: TypeCheckResults,
@@ -174,7 +182,9 @@ impl CompileCtxt {
         let ast = self.parse(files)?;
         let resolve_results = self.resolve(ast.into_values().collect())?;
         let typecheck_results = self.typecheck(resolve_results)?;
+
         self.flow_analyse(&typecheck_results)?;
+        self.check_repr(&typecheck_results)?;
 
         let ctxt = Context::create();
         let codegen_results = self.codegen(typecheck_results, &ctxt)?;
