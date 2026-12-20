@@ -10,15 +10,15 @@ use crate::{
     flow::ControlFlowAnalyser,
     lex::Lexer,
     link::{LinkResults, Linkage, Linker},
-    parse::{ast, Parser},
+    parse::{Parser, ast},
     resolve::{ResolveResults, Resolver},
     tycheck::{TypeCheckResults, TypeChecker},
     util::NoHashMap,
 };
 use inkwell::{
+    OptimizationLevel,
     context::Context,
     targets::{CodeModel, InitializationConfig, RelocMode, Target, TargetMachine},
-    OptimizationLevel,
 };
 use nohash_hasher::BuildNoHashHasher;
 use std::{fs, path::PathBuf, time::Instant};
@@ -90,7 +90,6 @@ impl CompileCtxt {
 
         let time_elapsed = time_before.elapsed().as_secs_f64();
         println!("Resolved {} files in {}s", files_amount, time_elapsed);
-        println!("{:#?}", result.program);
 
         Ok(result)
     }
@@ -110,7 +109,6 @@ impl CompileCtxt {
             "Typechecked {} declarations in {}s",
             decls_amount, time_elapsed
         );
-        println!("{:#?}", result.tir);
 
         Ok(result)
     }
@@ -145,8 +143,6 @@ impl CompileCtxt {
         let code_generator =
             CodeGenerator::new(ctxt, "test", &typecheck_results.types_table, target_data);
         let module = code_generator.lower_program(typecheck_results.tir)?;
-
-        println!("{}", module.print_to_string().to_string());
 
         module.verify()?;
 

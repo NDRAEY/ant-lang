@@ -1,5 +1,14 @@
 main :: || {
-    print_s32(128 * 14);
-    print_empty_ln();
-    println("Hello, world!");
+  greetings := .[
+    "Hello, Sailor!",
+    "Hola, Marinero!",
+    "Привет, Моряк!",
+    "Прывітанне, марак!",
+    "Привіт, моряку",
+    "Hallo, Seemann!",
+    "やあ、船乗りさん"
+  ];
+  for i: u64 = 0; i < greetings.len; i += 1 {
+    println(greetings[i]);
+  }
 }

@@ -20,8 +20,8 @@ main :: || {
     "Hallo, Seemann!",
     "やあ、船乗りさん"
   ];
-  for i := 0; i < greetings.len; i += 1 {
-    println("Hello, world!");
+  for i: u64 = 0; i < greetings.len; i += 1 {
+    println(greetings[i]);
   }
 }
 ```

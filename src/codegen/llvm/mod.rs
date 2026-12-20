@@ -300,7 +300,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 )
                 .into(),
             Lit::String(token) => {
-                let chars = token.lexeme.chars().map(|c| c as u8).collect::<Vec<_>>();
+                let chars = token.lexeme.as_bytes();
                 let str = self.ctxt.const_string(&chars, true);
 
                 let str_global = self.module.add_global(str.get_type(), None, "string");
