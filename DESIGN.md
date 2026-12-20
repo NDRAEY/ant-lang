@@ -477,18 +477,15 @@ The `.{` token cannot be confused with a block `{`, so a struct literal may appe
  
 ### Field access
  
-`value.field` reads or writes a field. When the left side is a pointer, the same syntax reaches through it; `.*` makes the dereference explicit.
+`value.field` reads or writes a field. When the left side is a pointer, use `.*` to dereference it.
  
 ```
 e.health -= 10;
  
 pe := &e;
-pe.health = 50;      // writes e.health
 pe.*.health = 60;    // the same, with an explicit dereference
 ```
- 
-Only one level is reached automatically: on a `**T`, write `pp.*.field`.
- 
+
 ### Nesting and self-reference
  
 A struct may contain other structs by value. It may contain itself only through a pointer, because a value of itself would have no finite size. The compiler reports any cycle of by-value fields, including through arrays.
@@ -1071,5 +1068,3 @@ main :: || {
   }
 }
 ```
- 
-With automatic dereference through a pointer, `p.*.y` could also be written `p.y`; the example spells it out.
