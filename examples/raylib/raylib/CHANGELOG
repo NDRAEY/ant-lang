@@ -1231,7 +1231,7 @@ Detailed changes:
 [rcore][Android] REVIEWED: Allow main() to return it its caller on configuration changes (#4288) by @Hesham Abourgheba
 [rcore][Android] REVIEWED: Replace deprecated Android function ALooper_pollAll with ALooper_pollOnce (#4275) by @Menno van der Graaf
 [rcore][Android] REVIEWED: `PollInputEvents()`, register previous gamepad events (#3910) by @Aria
-[rcore][Android] REVIEWED: Fix Android keycode translation and duplicate key constalans (#3733) by @M374LX
+[rcore][Android] REVIEWED: Fix Android keycode translation and duplicate key constants (#3733) by @M374LX
 [rcore][DRM] ADDED: uConsole keys mapping (#4297) by @carverdamien
 [rcore][DRM] ADDED: `GetMonitorWidth/Height()` (#3956) by @gabriel-marques
 [rcore][DRM] REVIEWED: `IsMouseButtonUp()` (#3611) by @ubkp

@@ -21,7 +21,7 @@ pub enum ResolveError {
         #[label("this couldn't be a struct name")]
         span: SourceSpan,
     },
-    #[error("constalan `{name}` is already declared in scope")]
+    #[error("constant `{name}` is already declared in scope")]
     #[diagnostic(code(res::redefinition))]
     ConstRedeclaration {
         name: String,

@@ -76,7 +76,7 @@ impl PartialEq for Type {
             (Self::Struct(l0), Self::Struct(r0)) => l0 == r0,
             (Self::Enum(l0), Self::Enum(r0)) => l0 == r0,
             (Self::Comptime(l0), Self::Comptime(r0)) => l0 == r0,
-            _ => core::mem::discriminalan(self) == core::mem::discriminalan(other),
+            _ => core::mem::discriminant(self) == core::mem::discriminant(other),
         }
     }
 }

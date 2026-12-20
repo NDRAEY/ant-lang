@@ -303,10 +303,10 @@
 #define RL_DST_COLOR                            0x0306      // GL_DST_COLOR
 #define RL_ONE_MINUS_DST_COLOR                  0x0307      // GL_ONE_MINUS_DST_COLOR
 #define RL_SRC_ALPHA_SATURATE                   0x0308      // GL_SRC_ALPHA_SATURATE
-#define RL_CONSTalan_COLOR                       0x8001      // GL_CONSTalan_COLOR
-#define RL_ONE_MINUS_CONSTalan_COLOR             0x8002      // GL_ONE_MINUS_CONSTalan_COLOR
-#define RL_CONSTalan_ALPHA                       0x8003      // GL_CONSTalan_ALPHA
-#define RL_ONE_MINUS_CONSTalan_ALPHA             0x8004      // GL_ONE_MINUS_CONSTalan_ALPHA
+#define RL_constant_COLOR                       0x8001      // GL_constant_COLOR
+#define RL_ONE_MINUS_constant_COLOR             0x8002      // GL_ONE_MINUS_constant_COLOR
+#define RL_constant_ALPHA                       0x8003      // GL_constant_ALPHA
+#define RL_ONE_MINUS_constant_ALPHA             0x8004      // GL_ONE_MINUS_constant_ALPHA
 
 // GL blending functions/equations
 #define RL_FUNC_ADD                             0x8006      // GL_FUNC_ADD
