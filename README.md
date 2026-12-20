@@ -29,3 +29,8 @@ main :: || {
 ```shell
 alan main.ln ./std/io.ln
 ```
+
+### Install
+```
+cargo install --git https://github.com/alan-language/alan.git
+```
