@@ -305,7 +305,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
                 let str_global = self.module.add_global(str.get_type(), None, "string");
                 str_global.set_initializer(&str);
-                str_global.set_constalan(true);
+                str_global.set_constant(true);
 
                 let slice = self.ctxt.const_struct(
                     &[
@@ -1355,7 +1355,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
         let global = self.module.add_global(value.get_type(), None, "value");
         global.set_initializer(&value);
-        global.set_constalan(true);
+        global.set_constant(true);
 
         self.sym_to_llvm
             .insert(sym, SymbolValue::Var(global.as_pointer_value()));

@@ -21,7 +21,7 @@ use inkwell::{
     OptimizationLevel,
 };
 use nohash_hasher::BuildNoHashHasher;
-use std::{fs, path::PathBuf, time::Instalan};
+use std::{fs, path::PathBuf, time::Instant};
 
 /// Defines compilation's input data
 pub struct CompileInput {
@@ -61,7 +61,7 @@ impl CompileCtxt {
     }
 
     fn parse(&mut self, files: Vec<FileId>) -> Result<NoHashMap<FileId, ast::File>, CompileError> {
-        let time_before = Instalan::now();
+        let time_before = Instant::now();
         let mut lines_counter: u64 = 0;
         let mut result = NoHashMap::with_hasher(BuildNoHashHasher::new());
 
@@ -82,7 +82,7 @@ impl CompileCtxt {
     }
 
     fn resolve(&mut self, files: Vec<ast::File>) -> Result<ResolveResults, CompileError> {
-        let time_before = Instalan::now();
+        let time_before = Instant::now();
         let files_amount = files.len();
 
         let resolver = Resolver::new(self);
@@ -99,7 +99,7 @@ impl CompileCtxt {
         &mut self,
         resolve_results: ResolveResults,
     ) -> Result<TypeCheckResults, CompileError> {
-        let time_before = Instalan::now();
+        let time_before = Instant::now();
         let decls_amount = resolve_results.program.declarations.len();
 
         let type_checker = TypeChecker::new(self, &resolve_results.builtins);

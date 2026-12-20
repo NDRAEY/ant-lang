@@ -163,12 +163,12 @@ pub enum TypeCheckError {
         #[label("this field access is invalid")]
         span: SourceSpan,
     },
-    #[error("value couldn't be a constalan")]
+    #[error("value couldn't be a constant")]
     #[diagnostic(code(tycheck::non_const))]
     NonConst {
         #[source_code]
         src: Arc<NamedSource<String>>,
-        #[label("this value couldn't be a constalan")]
+        #[label("this value couldn't be a constant")]
         span: SourceSpan,
     },
     #[error("enum couldn't be represented as `{ty}`")]
