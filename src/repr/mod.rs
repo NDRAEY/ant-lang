@@ -1,19 +1,15 @@
 pub mod errors;
 
-use std::sync::Arc;
-
 use crate::{
     ctxt::{CompileCtxt, source_map::FileId},
     lex::span::Span,
     repr::errors::{Marker, ReprError},
-    tycheck::{
-        tir::{ConstDecl, ConstValue, Decl, DeclKind, Program},
-        ty::{Comptime, StructId, Type, TypeId, TypeTable},
-    },
+    tycheck::ty::{Comptime, StructId, Type, TypeId, TypeTable},
     util::NoHashMap,
 };
 use miette::NamedSource;
 use nohash_hasher::BuildNoHashHasher;
+use std::sync::Arc;
 
 pub type ReprResult<T> = Result<T, ReprError>;
 
@@ -36,7 +32,7 @@ impl<'a> ReprChecker<'a> {
             ctxt,
             types,
             structs: NoHashMap::with_capacity_and_hasher(
-                types.structs_amount(),
+                types.structs().len(),
                 BuildNoHashHasher::new(),
             ),
             stack: Vec::new(),
@@ -111,23 +107,9 @@ impl<'a> ReprChecker<'a> {
         }
     }
 
-    fn check_const_decl(&mut self, span: Span, decl: &ConstDecl) -> ReprResult<()> {
-        match decl.value {
-            ConstValue::Struct { .. } => self.check_type_repr(span, decl.ty),
-            _ => Ok(()),
-        }
-    }
-
-    fn check_decl(&mut self, decl: &Decl) -> ReprResult<()> {
-        match &decl.kind {
-            DeclKind::Const(const_decl) => self.check_const_decl(decl.span, const_decl),
-            DeclKind::Var(_) => Ok(()),
-        }
-    }
-
-    pub fn check(&mut self, program: &Program) -> ReprResult<()> {
-        for decl in &program.declarations {
-            self.check_decl(decl)?;
+    pub fn check(mut self) -> ReprResult<()> {
+        for (struct_id, struct_) in self.types.structs().iter().enumerate() {
+            self.check_struct_repr(struct_.span, StructId(struct_id as u32))?;
         }
 
         Ok(())
