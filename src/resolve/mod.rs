@@ -425,18 +425,61 @@ impl<'a> Resolver<'a> {
         then: ast::Block,
         else_: Option<Box<ast::Stmt>>,
     ) -> ResolveResult<hir::StmtKind> {
+        let condition = self.resolve_expr(condition)?;
+
         self.push_scope(ScopeKind::Block);
         let then = self.resolve_block(then)?;
         self.pop_scope();
 
+        let else_ = match else_ {
+            Some(stmt) => Some(Box::new(self.resolve_stmt(*stmt)?)),
+            None => None,
+        };
+
         Ok(hir::StmtKind::If {
-            condition: self.resolve_expr(condition)?,
+            condition,
             then,
-            else_: match else_ {
-                Some(stmt) => Some(Box::new(self.resolve_stmt(*stmt)?)),
-                None => None,
-            },
+            else_,
         })
+    }
+
+    fn resolve_case_arm(&mut self, arm: ast::CaseArm) -> ResolveResult<hir::CaseArm> {
+        let value = self.resolve_expr(arm.value)?;
+
+        self.push_scope(ScopeKind::Block);
+        let then = self.resolve_block(arm.then)?;
+        self.pop_scope();
+
+        Ok(hir::CaseArm { value, then })
+    }
+
+    fn resolve_case_stmt(
+        &mut self,
+        value: ast::Expr,
+        arms: Vec<ast::CaseArm>,
+        else_: Option<ast::Block>,
+    ) -> ResolveResult<hir::StmtKind> {
+        let value = self.resolve_expr(value)?;
+
+        self.push_scope(ScopeKind::Block);
+        let arms = arms
+            .into_iter()
+            .map(|arm| self.resolve_case_arm(arm))
+            .collect::<ResolveResult<_>>()?;
+        self.pop_scope();
+
+        let else_ = match else_ {
+            Some(block) => {
+                self.push_scope(ScopeKind::Block);
+                let block = self.resolve_block(block)?;
+                self.pop_scope();
+
+                Some(block)
+            }
+            None => None,
+        };
+
+        Ok(hir::StmtKind::Case { value, arms, else_ })
     }
 
     fn resolve_while_stmt(
@@ -444,14 +487,13 @@ impl<'a> Resolver<'a> {
         condition: ast::Expr,
         block: ast::Block,
     ) -> ResolveResult<hir::StmtKind> {
+        let condition = self.resolve_expr(condition)?;
+
         self.push_scope(ScopeKind::Block);
         let block = self.resolve_block(block)?;
         self.pop_scope();
 
-        Ok(hir::StmtKind::While {
-            condition: self.resolve_expr(condition)?,
-            block,
-        })
+        Ok(hir::StmtKind::While { condition, block })
     }
 
     fn resolve_for_stmt(
@@ -513,6 +555,9 @@ impl<'a> Resolver<'a> {
                     then,
                     else_,
                 } => self.resolve_if_stmt(condition, then, else_)?,
+                ast::StmtKind::Case { value, arms, else_ } => {
+                    self.resolve_case_stmt(value, arms, else_)?
+                }
                 ast::StmtKind::While { condition, block } => {
                     self.resolve_while_stmt(condition, block)?
                 }

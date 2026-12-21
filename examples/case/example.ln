@@ -1,0 +1,26 @@
+Direction :: enum {
+    NORTH;
+    SOUTH;
+    EAST;
+    WEST;
+}
+
+print_direction :: |direction: Direction| {
+    case direction {
+        NORTH -> {
+            println("North!");
+        },
+        SOUTH -> {
+            println("South!");
+        }
+    } else {
+        println("Somewhere that is not North or South");
+    }
+}
+
+main :: || {
+    print_direction(NORTH);
+    print_direction(SOUTH);
+    print_direction(EAST);
+    print_direction(WEST);
+}

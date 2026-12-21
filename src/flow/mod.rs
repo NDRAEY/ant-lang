@@ -199,6 +199,25 @@ impl<'a> ControlFlowAnalyser<'a> {
 
                 Ok(())
             }
+            StmtKind::Case { value, arms, else_ } => {
+                self.analyze_expr(value)?;
+
+                for arm in arms {
+                    self.analyze_expr(&value)?;
+
+                    self.push_scope(ScopeKind::Block);
+                    self.analyze_block(&arm.then)?;
+                    self.pop_scope();
+                }
+
+                if let Some(else_) = else_ {
+                    self.push_scope(ScopeKind::Block);
+                    self.analyze_block(else_)?;
+                    self.pop_scope();
+                }
+
+                Ok(())
+            }
             StmtKind::While { condition, block } => {
                 self.analyze_expr(&condition)?;
 
