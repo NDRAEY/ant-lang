@@ -1095,10 +1095,6 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         let switchable_value = self.lower_expr(value)?.expect("bug: no switchable value");
         let continue_bb = self.new_block("continue_block");
 
-        if arms.is_empty() {
-            return Ok(());
-        }
-
         for arm in arms {
             let arm_value_ty = arm.value.ty;
             let arm_value = self.lower_expr(arm.value)?.expect("bug: no value for case");
