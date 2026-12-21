@@ -10,10 +10,10 @@ use crate::{
     },
     parse::{
         ast::{
-            AssignOp, BinOp, Block, ConstDecl, ConstValue, Decl, DeclInit, DeclKind, DeferKind,
-            Directive, EnumMember, Expr, ExprKind, FieldAccess, File, Lit, ProcParam, Stmt,
-            StmtKind, StructField, StructFieldInit, StructInitFields, TypeHint, TypeHintKind, UnOp,
-            VarDecl,
+            AssignOp, BinOp, Block, CaseArm, ConstDecl, ConstValue, Decl, DeclInit, DeclKind,
+            DeferKind, Directive, EnumMember, Expr, ExprKind, FieldAccess, File, Lit, ProcParam,
+            Stmt, StmtKind, StructField, StructFieldInit, StructInitFields, TypeHint, TypeHintKind,
+            UnOp, VarDecl,
         },
         errors::ParseError,
     },
@@ -662,6 +662,38 @@ impl<'a, 'b> Parser<'a, 'b> {
         })
     }
 
+    fn case_stmt(&mut self) -> ParseResult<Stmt> {
+        let start = self.bump()?;
+
+        let value = self.expr()?;
+        let (_, arms) = self.sep_by(
+            TokenKind::Comma,
+            Some(TokenKind::Lbrace),
+            Some(TokenKind::Rbrace),
+            |p| {
+                let value = p.expr()?;
+                p.expect(TokenKind::Arrow)?;
+                let then = p.block()?;
+
+                Ok(CaseArm { value, then })
+            },
+        )?;
+
+        let else_ = if self.check(TokenKind::Else) {
+            self.bump()?;
+            Some(self.block()?)
+        } else {
+            None
+        };
+
+        let end = self.prev_span()?;
+
+        Ok(Stmt {
+            span: start.span + end,
+            kind: StmtKind::Case { value, arms, else_ },
+        })
+    }
+
     fn while_stmt(&mut self) -> ParseResult<Stmt> {
         let start = self.bump()?;
 
@@ -841,6 +873,7 @@ impl<'a, 'b> Parser<'a, 'b> {
     fn stmt(&mut self) -> ParseResult<Stmt> {
         match self.peek()?.kind {
             TokenKind::If => self.if_stmt(),
+            TokenKind::Case => self.case_stmt(),
             TokenKind::While => self.while_stmt(),
             TokenKind::For => self.for_stmt(),
             TokenKind::Break => self.break_stmt(),

@@ -356,6 +356,7 @@ impl<'a, 'b> Lexer<'a, 'b> {
         match value {
             "if" => TokenKind::If,
             "else" => TokenKind::Else,
+            "case" => TokenKind::Case,
             "while" => TokenKind::While,
             "for" => TokenKind::For,
             "break" => TokenKind::Break,

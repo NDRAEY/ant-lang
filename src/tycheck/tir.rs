@@ -80,6 +80,12 @@ pub enum DeferKind {
 }
 
 #[derive(Clone, Debug)]
+pub struct CaseArm {
+    pub value: Expr,
+    pub then: Block,
+}
+
+#[derive(Clone, Debug)]
 pub enum StmtKind {
     Decl(Decl),
     Assign {
@@ -91,6 +97,11 @@ pub enum StmtKind {
         condition: Expr,
         then: Block,
         else_: Option<Box<Stmt>>,
+    },
+    Case {
+        value: Expr,
+        arms: Vec<CaseArm>,
+        else_: Option<Block>,
     },
     While {
         condition: Expr,
@@ -120,7 +131,10 @@ impl StmtKind {
             | StmtKind::Break
             | StmtKind::Continue
             | StmtKind::Expr(_) => false,
-            StmtKind::If { .. } | StmtKind::While { .. } | StmtKind::For { .. } => true,
+            StmtKind::If { .. }
+            | StmtKind::Case { .. }
+            | StmtKind::While { .. }
+            | StmtKind::For { .. } => true,
             StmtKind::Defer(kind) => match kind {
                 DeferKind::Single(_) => false,
                 DeferKind::Block(_) => true,

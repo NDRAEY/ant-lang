@@ -6,6 +6,7 @@ use std::fmt::Debug;
 pub enum TokenKind {
     If,          // `if` keyword
     Else,        // `else` keyword
+    Case,        // `case` keyword
     While,       // `while` keyword
     For,         // `for` keyword
     Break,       // `break` keyword

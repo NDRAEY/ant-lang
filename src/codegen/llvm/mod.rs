@@ -6,8 +6,8 @@ use crate::{
     resolve::symbol::SymbolId,
     tycheck::{
         tir::{
-            Block, ConstDecl, ConstValue, Decl, DeclKind, DeferKind, Expr, ExprKind,
-            IntrinsicField, ProcParam, Program, Stmt, StmtKind, StructFieldInit, VarDecl,
+            Block, CaseArm, ConstDecl, ConstValue, Decl, DeclKind, DeferKind, EnumMember, Expr,
+            ExprKind, IntrinsicField, ProcParam, Program, Stmt, StmtKind, StructFieldInit, VarDecl,
         },
         ty::{
             StructId,
@@ -1086,6 +1086,58 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         Ok(())
     }
 
+    fn lower_case_stmt(
+        &mut self,
+        value: Expr,
+        arms: Vec<CaseArm>,
+        else_: Option<Block>,
+    ) -> CodegenResult<()> {
+        let switchable_value = self.lower_expr(value)?.expect("bug: no switchable value");
+        let continue_bb = self.new_block("continue_block");
+
+        if arms.is_empty() {
+            return Ok(());
+        }
+
+        for arm in arms {
+            let arm_value_ty = arm.value.ty;
+            let arm_value = self.lower_expr(arm.value)?.expect("bug: no value for case");
+
+            let condition = self
+                .lower_bin_expr_on_llvm_values(
+                    arm_value_ty,
+                    switchable_value,
+                    arm_value,
+                    BinOp::Eq,
+                )?
+                .into_int_value();
+
+            let arm_bb = self.new_block("arm_block");
+            let next_bb = self.new_block("next_block");
+
+            self.builder
+                .build_conditional_branch(condition, arm_bb, next_bb)?;
+
+            self.builder.position_at_end(arm_bb);
+            self.lower_block(arm.then)?;
+            if !self.is_terminated() {
+                self.builder.build_unconditional_branch(continue_bb)?;
+            }
+
+            self.builder.position_at_end(next_bb);
+        }
+
+        if let Some(else_) = else_ {
+            self.lower_block(else_)?;
+        }
+        if !self.is_terminated() {
+            self.builder.build_unconditional_branch(continue_bb)?;
+        }
+
+        self.builder.position_at_end(continue_bb);
+        Ok(())
+    }
+
     fn lower_while_stmt(&mut self, condition: Expr, block: Block) -> CodegenResult<()> {
         let loop_bb = self.new_block("loop_block");
         let step_bb = self.new_block("step_block");
@@ -1229,6 +1281,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 then,
                 else_,
             } => self.lower_if_stmt(condition, then, else_),
+            StmtKind::Case { value, arms, else_ } => self.lower_case_stmt(value, arms, else_),
             StmtKind::While { condition, block } => self.lower_while_stmt(condition, block),
             StmtKind::For {
                 init,
@@ -1406,6 +1459,27 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         Ok(())
     }
 
+    fn lower_enum_const(&mut self, repr: TypeId, members: Vec<EnumMember>) -> CodegenResult<()> {
+        let is_repr_signed = self.types.get_type(repr).is_signed();
+        let repr = self.lower_type(repr);
+
+        for (idx, member) in members.into_iter().enumerate() {
+            let value = match member.value {
+                Some(value) => self.eval_const_expr(value)?.into_int_value(),
+                None => repr.into_int_type().const_int(idx as u64, is_repr_signed),
+            };
+
+            let global = self.module.add_global(value.get_type(), None, "value");
+            global.set_initializer(&value);
+            global.set_constant(true);
+
+            self.sym_to_llvm
+                .insert(member.sym, SymbolValue::Var(global.as_pointer_value()));
+        }
+
+        Ok(())
+    }
+
     fn lower_const_decl(&mut self, const_decl: ConstDecl) -> CodegenResult<()> {
         match const_decl.value {
             ConstValue::Proc {
@@ -1416,6 +1490,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             } => self.lower_proc(const_decl.sym, params, result, block),
             // Note: we already registered external procedure in first register pass
             ConstValue::ExternalProc { .. } => Ok(()),
+            ConstValue::Enum { repr, members } => self.lower_enum_const(repr, members),
             ConstValue::Value(value) => self.lower_value_const(const_decl.sym, value),
             _ => Ok(()),
         }

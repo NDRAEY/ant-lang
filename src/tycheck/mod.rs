@@ -1254,6 +1254,48 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         })
     }
 
+    fn check_case_stmt(
+        &mut self,
+        span: Span,
+        value: hir::Expr,
+        arms: Vec<hir::CaseArm>,
+        else_: Option<hir::Block>,
+    ) -> TypeCheckResult<tir::StmtKind> {
+        let value = self.infer_expr(value, None)?;
+        let value_ty = self.type_table.get_type(value.ty);
+
+        if !value_ty.is_num() && !value_ty.is_enum() {
+            return Err(TypeCheckError::InvalidCase {
+                ty: value_ty.to_string(&self.type_table),
+                src: self.named_source(span.file),
+                span: span.span,
+            });
+        }
+
+        let arms = arms
+            .into_iter()
+            .map(|arm| {
+                let value = self.infer_expr(
+                    arm.value,
+                    Some(Expectation {
+                        span: Some(value.span),
+                        ty: value.ty,
+                    }),
+                )?;
+                let then = self.check_block(arm.then)?;
+
+                Ok(tir::CaseArm { value, then })
+            })
+            .collect::<TypeCheckResult<_>>()?;
+
+        let else_ = match else_ {
+            Some(block) => Some(self.check_block(block)?),
+            None => None,
+        };
+
+        Ok(tir::StmtKind::Case { value, arms, else_ })
+    }
+
     fn check_while_stmt(
         &mut self,
         condition: hir::Expr,
@@ -1352,6 +1394,9 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     then,
                     else_,
                 } => self.check_if_stmt(condition, then, else_)?,
+                hir::StmtKind::Case { value, arms, else_ } => {
+                    self.check_case_stmt(stmt.span, value, arms, else_)?
+                }
                 hir::StmtKind::While { condition, block } => {
                     self.check_while_stmt(condition, block)?
                 }
@@ -1669,13 +1714,16 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                     span: member.span,
                     sym: member.sym,
                     value: match member.value {
-                        Some(expr) => Some(self.infer_expr(
-                            expr,
-                            Some(Expectation {
-                                span: Some(member.span),
-                                ty: repr,
-                            }),
-                        )?),
+                        Some(expr) => {
+                            self.ensure_value_is_const(&expr)?;
+                            Some(self.infer_expr(
+                                expr,
+                                Some(Expectation {
+                                    span: Some(member.span),
+                                    ty: repr,
+                                }),
+                            )?)
+                        }
                         None => None,
                     },
                 })

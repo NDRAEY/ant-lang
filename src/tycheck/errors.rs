@@ -116,6 +116,15 @@ pub enum TypeCheckError {
         #[label("this type is `{ty}`")]
         second: SourceSpan,
     },
+    #[error("could not match value of type `{ty}`")]
+    #[diagnostic(code(tycheck::invalid_case))]
+    InvalidCase {
+        ty: String,
+        #[source_code]
+        src: Arc<NamedSource<String>>,
+        #[label("this `case` statement is invalid")]
+        span: SourceSpan,
+    },
     #[error("invalid assign operation with type `{ty}`")]
     #[diagnostic(code(tycheck::invalid_assign_op))]
     InvalidAssignOp {

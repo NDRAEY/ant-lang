@@ -50,7 +50,7 @@ Player :: struct { id: s32; }
 ### Keywords
  
 ```
-if else while for break continue return defer
+if else case while for break continue return defer
 struct enum extern as size_of true false nil
 ```
  
@@ -641,6 +641,40 @@ if health <= 0 {
 }
 ```
  
+### case
+
+`case` compares one value with a list of arms and runs the block of the first arm that matches. It is Alan's counterpart of `switch` in C.
+
+```
+case 1 + 1 {
+  1 -> {
+    // not taken
+  },
+  2 -> {
+    // taken
+  }
+} else {
+  // any other value
+}
+```
+
+- The value after `case` can be any expression and is evaluated once. Its type must be a signed or unsigned integer (`s8` to `s64`, `u8` to `u64`), a float (`f32`, `f64`), or an enum. A character is a `u8`. Other types, such as `bool`, pointers, and structs, are a compile error.
+- An arm matches when the value is equal to it, as with `==`. For floats this is exact equality: `0.1 + 0.2` does not match `0.3`, and `NaN` matches no arm.
+- Each arm is `value -> { ... }`. The value is any expression with number or enum type.
+- Arms are separated by `,`; a comma after the last arm is allowed. Every body is a block.
+- An optional `else { ... }` after the closing brace runs when no arm matches, as with `if`. Without it, a value that matches no arm does nothing.
+- There is no fallthrough: after an arm's block, execution continues after the whole `case`.
+- `case` is a statement, not an expression. `break` and `continue` inside an arm refer to the enclosing loop, not to the `case`.
+
+```
+case dir {
+  NORTH -> { y -= 1; },
+  SOUTH -> { y += 1; }
+} else {
+  // EAST or WEST
+}
+```
+
 ### while
  
 `while` repeats its block while the condition is `true`. The condition is checked before every pass, including the first.
@@ -923,11 +957,14 @@ stmt        = var_decl ";"
             | "continue" ";"
             | "defer" ( simple ";" | block )
             | if_stmt
+            | case_stmt
             | "while" expr block
             | "for" [ var_decl | simple ] ";" [ expr ] ";" [ simple ] block
             | block ;
 var_decl    = IDENT ( ":=" expr | ":" type [ "=" expr ] ) ;
 if_stmt     = "if" expr block [ "else" ( if_stmt | block ) ] ;
+case_stmt   = "case" expr "{" [ case_arm { "," case_arm } [ "," ] ] "}" [ "else" block ] ;
+case_arm    = expr "->" block ;
 simple      = expr [ assign_op expr ] ;
 assign_op   = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" ;
  
@@ -963,7 +1000,7 @@ Notes for the parser:
 - Two tokens of lookahead are enough. A statement starting with `IDENT` followed by `:=` or `:` is a declaration; anything else is an expression. A parameter starting with `IDENT :` is named.
 - After `::` or `: T :`, the first token picks the kind: `struct`, `enum`, `extern`, `|` or `||` (a signature), or anything else (a literal). After a signature, `{` makes a procedure and `;` a procedure type.
 - A type ends before a binary operator, so `n as f64 * 0.5` parses as `(n as f64) * 0.5`.
-- `if`, `while`, and `for` read their condition up to the block's `{`. A struct literal uses `.{` and never ends the condition early.
+- `if`, `case`, `while`, and `for` read their condition up to the block's `{`. A struct literal uses `.{` and never ends the condition early.
  
 ## Example: pong
  
