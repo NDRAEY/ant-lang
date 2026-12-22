@@ -1,1 +1,1 @@
-ant test.ln --linker-flags ./raylib/lib/libraylib.a -lm -lX11
+ant test.ant --linker-flags ./raylib/lib/libraylib.a -lm -lX11

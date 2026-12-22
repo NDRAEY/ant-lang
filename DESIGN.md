@@ -881,13 +881,13 @@ for i := 0; i < count; i += 1 {
 All files passed to the compiler form one program and share one scope. There are no imports, module names, or prefixes: a top-level name declared in any file is visible in every file by its plain name.
  
 ```
-// vec.ln
+// vec.ant
 Vec2 :: struct { x: f32; y: f32; }
 length :: |v: Vec2| -> f32 { /* ... */ }
 ```
  
 ```
-// main.ln
+// main.ant
 main :: || {
   v := Vec2.{x = 3, y = 4};
   l := length(v);
@@ -899,10 +899,10 @@ Each file is parsed on its own, so errors point to the right file and line. All 
 The same name declared in two files is an error:
  
 ```
-// a.ln
+// a.ant
 count :: || -> s32 { return 1; }
  
-// b.ln
+// b.ant
 count :: || -> s32 { return 2; }   // error: redeclaration
 ```
  
