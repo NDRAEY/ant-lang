@@ -1613,19 +1613,6 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         }
     }
 
-    fn lower_value_const(&mut self, sym: SymbolId, value: Expr) -> CodegenResult<()> {
-        let value = self.eval_const_expr(&value)?;
-
-        let global = self.module.add_global(value.get_type(), None, "value");
-        global.set_initializer(&value);
-        global.set_constant(true);
-
-        self.sym_to_llvm
-            .insert(sym, SymbolValue::Var(global.as_pointer_value()));
-
-        Ok(())
-    }
-
     fn lower_const_decl(&mut self, const_decl: ConstDecl) -> CodegenResult<()> {
         match const_decl.value {
             ConstValue::Proc {
@@ -1636,7 +1623,6 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             } => self.lower_proc(const_decl.sym, params, result, block),
             // Note: we already registered external procedure in first register pass
             ConstValue::ExternalProc { .. } => Ok(()),
-            ConstValue::Value(value) => self.lower_value_const(const_decl.sym, value),
             _ => Ok(()),
         }
     }
@@ -1719,6 +1705,19 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         Ok(())
     }
 
+    fn register_value_const(&mut self, sym: SymbolId, value: &Expr) -> CodegenResult<()> {
+        let value = self.eval_const_expr(&value)?;
+
+        let global = self.module.add_global(value.get_type(), None, "value");
+        global.set_initializer(&value);
+        global.set_constant(true);
+
+        self.sym_to_llvm
+            .insert(sym, SymbolValue::Var(global.as_pointer_value()));
+
+        Ok(())
+    }
+
     fn register_const_decl(&mut self, const_decl: &ConstDecl) -> CodegenResult<()> {
         match &const_decl.value {
             ConstValue::Proc { params, result, .. } => {
@@ -1738,6 +1737,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             ConstValue::Enum { repr, members } => {
                 self.register_enum_const(*repr, members.to_owned())
             }
+            ConstValue::Value(value) => self.register_value_const(const_decl.sym, value),
             _ => Ok(()),
         }
     }
