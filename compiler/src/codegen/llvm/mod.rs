@@ -10,7 +10,7 @@ use crate::{
             ExprKind, IntrinsicField, ProcParam, Program, Stmt, StmtKind, StructFieldInit, VarDecl,
         },
         ty::{
-            StructId,
+            self, StructId,
             Type::{self},
             TypeId, TypeTable,
         },
@@ -970,22 +970,78 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                     _ => unreachable!(),
                 },
             },
-            ExprKind::Index { value, index } => {
-                let ty = self.lower_type(value.ty);
-                let value = self.lower_place(*value)?;
+            ExprKind::Index { value, index } => match self.types.get_type(value.ty) {
+                Type::Array { .. } => {
+                    let ty = self.lower_type(value.ty);
+                    let value = self.lower_place(*value)?;
 
-                let zero = self.ctxt.i64_type().const_zero();
-                let index = self
-                    .lower_expr(*index)?
-                    .expect("bug: no value for index in index expr")
-                    .into_int_value();
+                    let zero = self.ctxt.i64_type().const_zero();
+                    let index = self
+                        .lower_expr(*index)?
+                        .expect("bug: no value for index in index expr")
+                        .into_int_value();
 
-                unsafe {
-                    Ok(self
-                        .builder
-                        .build_in_bounds_gep(ty, value, &[zero, index], "index")?)
+                    unsafe {
+                        Ok(self
+                            .builder
+                            .build_in_bounds_gep(ty, value, &[zero, index], "index")?)
+                    }
                 }
-            }
+                Type::Ptr(pointee_ty) => {
+                    let pointee_ty = self.lower_type(*pointee_ty);
+                    let value = self
+                        .lower_expr(*value)?
+                        .expect("bug: no value for index of ptr")
+                        .into_pointer_value();
+
+                    let index = self
+                        .lower_expr(*index)?
+                        .expect("bug: no value for index in index expr")
+                        .into_int_value();
+
+                    unsafe {
+                        Ok(self.builder.build_in_bounds_gep(
+                            pointee_ty,
+                            value,
+                            &[index],
+                            "index",
+                        )?)
+                    }
+                }
+                Type::Slice(elem_ty) => {
+                    let slice_ty = self.lower_type(value.ty);
+                    let elem_ty = self.lower_type(*elem_ty);
+
+                    let slice_ptr = self.lower_place(*value)?;
+
+                    let ptr_to_data_field =
+                        self.builder
+                            .build_struct_gep(slice_ty, slice_ptr, 1, "slice.data.ptr")?;
+                    let ptr_to_data = self
+                        .builder
+                        .build_load(
+                            self.ctxt.ptr_type(AddressSpace::default()),
+                            ptr_to_data_field,
+                            "slice.data",
+                        )?
+                        .into_pointer_value();
+
+                    let index = self
+                        .lower_expr(*index)?
+                        .expect("bug: no value for index in index expr")
+                        .into_int_value();
+
+                    unsafe {
+                        Ok(self.builder.build_in_bounds_gep(
+                            elem_ty,
+                            ptr_to_data,
+                            &[index],
+                            "index",
+                        )?)
+                    }
+                }
+                _ => unreachable!(),
+            },
             _ => {
                 let value = self.lower_expr(expr)?.expect("bug: no value for place");
                 let tmp = self
@@ -1390,6 +1446,16 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         Ok(())
     }
 
+    fn eval_un_const(&mut self, value: Expr, op: UnOp) -> CodegenResult<BasicValueEnum<'llvm>> {
+        match op {
+            UnOp::Neg => {
+                let value = self.eval_const_expr(value)?;
+                Ok(value.into_int_value().const_neg().into())
+            }
+            op => panic!("bug: non-const unary op `{op:?}` in constant expression"),
+        }
+    }
+
     fn eval_array_const(
         &mut self,
         ty: TypeId,
@@ -1436,6 +1502,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
     fn eval_const_expr(&mut self, value: Expr) -> CodegenResult<BasicValueEnum<'llvm>> {
         match value.kind {
             ExprKind::Lit(lit) => Ok(self.lower_lit(value.ty, lit)),
+            ExprKind::Un { value, op } => self.eval_un_const(*value, op),
             ExprKind::Array(elements) => self.eval_array_const(value.ty, elements),
             ExprKind::Struct { id, fields } => self.eval_struct_const(value.ty, id, fields),
             _ => unreachable!(),
