@@ -4,7 +4,7 @@ use crate::{
 };
 use thin_vec::ThinVec;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub enum BinOp {
     Add,
     Sub,
@@ -53,7 +53,7 @@ impl BinOp {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub enum UnOp {
     Neg,
     Not,

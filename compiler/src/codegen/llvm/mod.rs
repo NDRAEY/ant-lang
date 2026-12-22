@@ -1507,7 +1507,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         Ok(())
     }
 
-    fn eval_un_const(&mut self, value: Expr, op: UnOp) -> CodegenResult<BasicValueEnum<'llvm>> {
+    fn eval_un_const(&mut self, value: &Expr, op: UnOp) -> CodegenResult<BasicValueEnum<'llvm>> {
         match op {
             UnOp::Neg => {
                 let value = self.eval_const_expr(value)?;
@@ -1520,7 +1520,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
     fn eval_array_const(
         &mut self,
         ty: TypeId,
-        elements: ThinVec<Expr>,
+        elements: &[Expr],
     ) -> CodegenResult<BasicValueEnum<'llvm>> {
         let ty = self.lower_type(ty).into_array_type();
         let elem_ty = ty.get_element_type();
@@ -1579,7 +1579,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         &mut self,
         ty: TypeId,
         struct_id: StructId,
-        fields: ThinVec<StructFieldInit>,
+        fields: &[StructFieldInit],
     ) -> CodegenResult<BasicValueEnum<'llvm>> {
         let ty = self.lower_type(ty).into_struct_type();
 
@@ -1595,7 +1595,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 .get_struct(struct_id)
                 .field_idx(&field.name)
                 .expect("bug: no field found after type check");
-            let expr = self.eval_const_expr(field.value)?;
+            let expr = self.eval_const_expr(&field.value)?;
 
             prepared_fields[idx] = expr;
         }
@@ -1603,18 +1603,18 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         Ok(ty.const_named_struct(&prepared_fields).into())
     }
 
-    fn eval_const_expr(&mut self, value: Expr) -> CodegenResult<BasicValueEnum<'llvm>> {
-        match value.kind {
-            ExprKind::Lit(lit) => Ok(self.lower_lit(value.ty, lit)),
-            ExprKind::Un { value, op } => self.eval_un_const(*value, op),
+    fn eval_const_expr(&mut self, value: &Expr) -> CodegenResult<BasicValueEnum<'llvm>> {
+        match &value.kind {
+            ExprKind::Lit(lit) => Ok(self.lower_lit(value.ty, lit.clone())),
+            ExprKind::Un { value, op } => self.eval_un_const(value, *op),
             ExprKind::Array(elements) => self.eval_array_const(value.ty, elements),
-            ExprKind::Struct { id, fields } => self.eval_struct_const(value.ty, id, fields),
+            ExprKind::Struct { id, fields } => self.eval_struct_const(value.ty, *id, fields),
             _ => unreachable!(),
         }
     }
 
     fn lower_value_const(&mut self, sym: SymbolId, value: Expr) -> CodegenResult<()> {
-        let value = self.eval_const_expr(value)?;
+        let value = self.eval_const_expr(&value)?;
 
         let global = self.module.add_global(value.get_type(), None, "value");
         global.set_initializer(&value);
@@ -1622,27 +1622,6 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
         self.sym_to_llvm
             .insert(sym, SymbolValue::Var(global.as_pointer_value()));
-
-        Ok(())
-    }
-
-    fn lower_enum_const(&mut self, repr: TypeId, members: Vec<EnumMember>) -> CodegenResult<()> {
-        let is_repr_signed = self.types.get_type(repr).is_signed();
-        let repr = self.lower_type(repr);
-
-        for (idx, member) in members.into_iter().enumerate() {
-            let value = match member.value {
-                Some(value) => self.eval_const_expr(value)?.into_int_value(),
-                None => repr.into_int_type().const_int(idx as u64, is_repr_signed),
-            };
-
-            let global = self.module.add_global(value.get_type(), None, "value");
-            global.set_initializer(&value);
-            global.set_constant(true);
-
-            self.sym_to_llvm
-                .insert(member.sym, SymbolValue::Var(global.as_pointer_value()));
-        }
 
         Ok(())
     }
@@ -1657,7 +1636,6 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             } => self.lower_proc(const_decl.sym, params, result, block),
             // Note: we already registered external procedure in first register pass
             ConstValue::ExternalProc { .. } => Ok(()),
-            ConstValue::Enum { repr, members } => self.lower_enum_const(repr, members),
             ConstValue::Value(value) => self.lower_value_const(const_decl.sym, value),
             _ => Ok(()),
         }
@@ -1720,6 +1698,27 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         Ok(())
     }
 
+    fn register_enum_const(&mut self, repr: TypeId, members: Vec<EnumMember>) -> CodegenResult<()> {
+        let is_repr_signed = self.types.get_type(repr).is_signed();
+        let repr = self.lower_type(repr);
+
+        for (idx, member) in members.into_iter().enumerate() {
+            let value = match member.value {
+                Some(value) => self.eval_const_expr(&value)?.into_int_value(),
+                None => repr.into_int_type().const_int(idx as u64, is_repr_signed),
+            };
+
+            let global = self.module.add_global(value.get_type(), None, "value");
+            global.set_initializer(&value);
+            global.set_constant(true);
+
+            self.sym_to_llvm
+                .insert(member.sym, SymbolValue::Var(global.as_pointer_value()));
+        }
+
+        Ok(())
+    }
+
     fn register_const_decl(&mut self, const_decl: &ConstDecl) -> CodegenResult<()> {
         match &const_decl.value {
             ConstValue::Proc { params, result, .. } => {
@@ -1736,6 +1735,9 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 *result,
                 Some(Linkage::External),
             ),
+            ConstValue::Enum { repr, members } => {
+                self.register_enum_const(*repr, members.to_owned())
+            }
             _ => Ok(()),
         }
     }
