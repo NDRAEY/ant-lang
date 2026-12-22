@@ -55,7 +55,6 @@ eval :: |e: *Expr| -> s64 {
     } else {
         return 0;
     }
-    return 0;
 }
 
 main :: || {

@@ -1,6 +1,5 @@
 ## Overview
- 
-🧑‍🚀 Alan is a small systems programming language: a simple alternative to C with Jai-flavored syntax and manual memory management. It has no compile-time code execution yet.
+🐜 Ant is a small systems programming language: a simple alternative to C with Jai-flavored syntax and manual memory management. It has no compile-time code execution yet.
  
 ### Goals
  
@@ -233,7 +232,7 @@ The value of a constant must be a literal: a number, character, string, `true`, 
 ```
 MAX_ENEMIES :: 64;
 GRAVITY     :: 9.81;
-TITLE       :: "Alan demo";
+TITLE       :: "ant demo";
 DEBUG       :: false;
 RADIUS : f32 : 5;                 // literal takes the explicit type
 WHITE       :: Color.{255, 255, 255, 255};
@@ -427,7 +426,7 @@ r := apply(double, 21);   // 42
  
 ### External procedures
  
-`extern` binds a procedure implemented in a linked library. The string is the symbol name for the linker; the name on the left is the name in Alan. There is no body, and the declaration ends with `;`. External procedures use the C ABI of the target; structs passed by value follow the C rules.
+`extern` binds a procedure implemented in a linked library. The string is the symbol name for the linker; the name on the left is the name in ant. There is no body, and the declaration ends with `;`. External procedures use the C ABI of the target; structs passed by value follow the C rules.
  
 ```
 sin           :: extern "sin" |a: f64| -> f64;
@@ -437,7 +436,7 @@ begin_drawing :: extern "BeginDrawing" ||;
  
 ## Structs
  
-A struct groups named fields into one type. Fields are stored in declaration order with the padding a C compiler would insert, so an Alan struct matches the C struct with the same fields.
+A struct groups named fields into one type. Fields are stored in declaration order with the padding a C compiler would insert, so an ant struct matches the C struct with the same fields.
  
 ### Declaring a struct
  
@@ -643,7 +642,7 @@ if health <= 0 {
  
 ### case
 
-`case` compares one value with a list of arms and runs the block of the first arm that matches. It is Alan's counterpart of `switch` in C.
+`case` compares one value with a list of arms and runs the block of the first arm that matches. It is ant's counterpart of `switch` in C.
 
 ```
 case 1 + 1 {
@@ -778,7 +777,7 @@ defer {
  
 ## Error handling
  
-Alan has no exceptions and no special error type. A procedure that can fail returns a tuple whose last value says whether it worked.
+ant has no exceptions and no special error type. A procedure that can fail returns a tuple whose last value says whether it worked.
  
 ### A success flag
  
@@ -836,7 +835,7 @@ Not checked, and undefined behavior: dereferencing `nil`, using a freed pointer,
  
 ## Memory
  
-Alan never allocates behind your back. Memory comes from the stack or from explicit calls, and whoever allocates it releases it.
+ant never allocates behind your back. Memory comes from the stack or from explicit calls, and whoever allocates it releases it.
  
 ### Stack memory
  
@@ -915,7 +914,7 @@ A program starts at the `main` procedure. `main` has no parameters. It either ha
  
 ```
 main :: || -> s32 {
-  print("hello, Alan\n");   // print is declared in another file of the program
+  print("hello, ant\n");   // print is declared in another file of the program
   return 0;
 }
 ```

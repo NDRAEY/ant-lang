@@ -1458,7 +1458,7 @@ Detailed changes:
 [build] REVIEWED: Makefile by @raysan5
 [build] REVIEWED: Makefile, fix wrong flag #3593 by @raysan5
 [build] REVIEWED: Makefile, disable wayland by default (#4369) by @alanhony Carbajal
-[build] REVIEWED: Makefile, VSCode, fix to support multiple .c files (#4391) by @Alan Arrecis
+[build] REVIEWED: Makefile, VSCode, fix to support multiple .c files (#4391) by @ant Arrecis
 [build] REVIEWED: Makefile, fix -Wstringop-truncation warning (#4096) by @Peter0x44
 [build] REVIEWED: Makefile, fix issues for RGFW on Linux/macOS (#3969) by @colleagueRiley
 [build] REVIEWED: Makefile, update RAYLIB_VERSION (#3901) by @Belllg

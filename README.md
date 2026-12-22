@@ -1,15 +1,15 @@
-<img src="assets/astronaut.png" align="right" width="250" alt="Alan astronaut">
+<img src="assets/ant-on-transparent.png" align="center" width="250" alt="ant">
 
-### 💫 Alan
+### 🐜 ant
 ... is a small Jai-inspired system programming language
 
-⚠️ Alan is in prototype phase.
+⚠️ Ant is in prototype phase.
 
 🚧 Work in progress - the core of the language is mostly functional,
 but parts of the standard library are still unfinished.
 
 ### Example
-```alan
+```ant
 main :: || {
   greetings := .[
     "Hello, Sailor!",
@@ -27,10 +27,10 @@ main :: || {
 ```
 
 ```shell
-alan main.ln ./std/io.ln
+ant main.ln ./std/io.ln
 ```
 
 ### Install
 ```
-cargo install --git https://github.com/alan-language/alan.git
+cargo install --git https://github.com/ant-language/ant.git
 ```
