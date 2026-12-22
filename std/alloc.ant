@@ -1,2 +1,3 @@
-alloc :: extern "alloc" |size: u64|;
-free :: extern "free" |size: u64|;
+alloc :: extern "alloc" |size: u64| -> *void;
+realloc :: extern "_realloc" |ptr: *void, size: u64| -> *void;
+free :: extern "free" |ptr: *void|;

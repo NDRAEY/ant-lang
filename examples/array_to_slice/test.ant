@@ -4,5 +4,5 @@ main :: || {
 
     println("slice len: ");
     print_u64(b.len);
-    print_empty_ln();
+    println("");
 }
