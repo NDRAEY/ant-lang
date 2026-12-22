@@ -1,0 +1,7 @@
+main :: || {
+    print("What's your name?: ");
+    name := readln();
+    print("Hello, ");
+    println(name);
+    flush();
+}
