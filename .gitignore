@@ -1,4 +1,4 @@
-/compiler/target
+/compiler/target/
 /flamegraph.svg
 /perf.data
 /perf.data.old
