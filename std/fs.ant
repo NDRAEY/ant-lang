@@ -1,0 +1,15 @@
+File_Error :: enum u8 {
+    FILE_OK;
+    FILE_NOT_FOUND;
+    FILE_NO_PERMISSION;
+    FILE_UNKNOWN_ERROR;
+}
+
+File_Read_Result :: struct {
+    error: File_Error;
+    text: []u8;
+}
+
+read_file :: |path: []u8| -> File_Read_Result {
+    
+}

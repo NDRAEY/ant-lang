@@ -1,0 +1,11 @@
+B :: struct {
+    c: [3]A
+}
+
+A :: struct {
+    a: B
+}
+
+a :: |b: A| -> A {
+    return b.a.c[0];
+}
