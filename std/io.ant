@@ -8,7 +8,7 @@ print_s8 :: extern "print_s8" |num: s8|;
 print_s16 :: extern "print_s16" |num: s16|;
 print_s32 :: extern "print_s32" |num: s32|;
 print_s64 :: extern "print_s64" |num: s64|;
-print_char :: extern "print_char" |error: s8|;
+print_char :: extern "print_char" |char: u8|;
 
 _raw_print :: extern "print" |text: *u8|;
 _raw_println :: extern "println" |text: *u8|;
@@ -31,6 +31,55 @@ eprintln :: |text: []u8| {
     _raw_eprintln(text.data);
 }
 
-print_empty_ln :: || {
-    println("");
+getchar :: extern "getchar" || -> s32;
+
+READLN_START_BUF_CAPACITY: u64: 16;
+EOF: s32: -1;
+
+readln :: || -> []u8 {
+    cap := READLN_START_BUF_CAPACITY;
+    len: u64 = 0;
+
+    buf := alloc(size_of(u8) * cap);
+    if buf == nil {
+        line: []u8;
+        line.len = 0;
+        line.data = nil;
+        return line;
+    }
+
+    while true {
+        ch := getchar();
+
+        if ch == EOF {
+            break;
+        }
+
+        if ch as u8 == '\n' {
+            break;
+        }
+
+        if len + 1 >= cap {
+            cap *= 2;
+            new_buf := realloc(buf, cap);
+
+            if new_buf == nil {
+                break;
+            } else {
+                free(buf);
+                buf = new_buf;
+            }
+        }
+        len += 1;
+
+        (buf as *u8)[len - 1] = ch as u8;
+    }
+
+    (buf as *u8)[len] = 0;
+
+    line: []u8;
+    line.len = len;
+    line.data = buf as *u8;
+
+    return line;
 }

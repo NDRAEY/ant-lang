@@ -82,5 +82,5 @@ main :: || {
     };
 
     print_s64(eval(&expr as *Expr));
-    print_empty_ln();
+    println("");
 }
