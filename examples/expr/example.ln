@@ -1,0 +1,87 @@
+ExprKind :: enum {
+    INT;
+    BINARY;
+}
+
+BinOp :: enum {
+    ADD;
+    SUB;
+    MUL;
+    DIV
+}
+
+Expr :: struct {
+    kind: ExprKind;
+}
+
+IntExpr :: struct {
+    base:  Expr;
+    value: s64;
+}
+
+BinaryExpr :: struct {
+    base:  Expr;
+    op:    BinOp;
+    left:  *Expr;
+    right: *Expr;
+}
+
+eval :: |e: *Expr| -> s64 {
+    case e.*.kind {
+        INT -> {
+            i := e as *IntExpr;
+            return i.*.value;
+        },
+        BINARY -> {
+            b := e as *BinaryExpr;
+
+            case b.*.op {
+                ADD -> {
+                    return eval(b.*.left) + eval(b.*.right);
+                },
+                SUB -> {
+                    return eval(b.*.left) - eval(b.*.right);
+                },
+                MUL -> {
+                    return eval(b.*.left) * eval(b.*.right);
+                },
+                DIV -> {
+                    return eval(b.*.left) / eval(b.*.right);
+                }
+            } else {
+                return 0;
+            }
+        }
+    } else {
+        return 0;
+    }
+    return 0;
+}
+
+main :: || {
+    expr_left := IntExpr.{
+        base = Expr.{
+            kind = INT,
+        },
+        value = 10
+    };
+
+    expr_right := IntExpr.{
+        base = Expr.{
+            kind = INT,
+        },
+        value = 22
+    };
+
+    expr := BinaryExpr.{
+        base = Expr.{
+            kind = BINARY,
+        },
+        op = ADD,
+        left = &expr_left as *Expr,
+        right = &expr_right as *Expr,
+    };
+
+    print_s64(eval(&expr as *Expr));
+    print_empty_ln();
+}
