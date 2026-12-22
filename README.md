@@ -27,7 +27,7 @@ main :: || {
 ```
 
 ```shell
-ant main.ln ./std/io.ln
+ant main.ant ./std/io.ant
 ```
 
 ### Install
