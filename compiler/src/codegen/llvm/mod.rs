@@ -10,7 +10,7 @@ use crate::{
             ExprKind, IntrinsicField, ProcParam, Program, Stmt, StmtKind, StructFieldInit, VarDecl,
         },
         ty::{
-            self, StructId,
+            StructId,
             Type::{self},
             TypeId, TypeTable,
         },
@@ -906,142 +906,197 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         }
     }
 
-    fn lower_place(&mut self, expr: Expr) -> CodegenResult<PointerValue<'llvm>> {
-        match expr.kind {
-            ExprKind::Id(id) => match *self
-                .sym_to_llvm
-                .get(&id)
-                .expect(&format!("bug: no llvm type for symbol `{id}`"))
-            {
-                SymbolValue::Func(_) => unreachable!(),
-                SymbolValue::Var(ptr) => Ok(ptr),
-            },
-            ExprKind::Field { value, kind } => match kind {
-                FieldAccess::Name(name) => {
-                    let struct_ty = self.lower_type(value.ty).into_struct_type();
-                    let field_idx = match self.types.get_type(value.ty) {
-                        Type::Struct(struct_id) => self
-                            .types
-                            .get_struct(*struct_id)
-                            .field_idx(&name)
-                            .expect("bug: no index for field found"),
-                        _ => panic!("bug: non-struct value in field expr"),
-                    };
+    fn lower_id_place(&mut self, id: SymbolId) -> CodegenResult<PointerValue<'llvm>> {
+        match *self
+            .sym_to_llvm
+            .get(&id)
+            .expect(&format!("bug: no llvm type for symbol `{id}`"))
+        {
+            SymbolValue::Func(_) => unreachable!(),
+            SymbolValue::Var(ptr) => Ok(ptr),
+        }
+    }
 
+    fn lower_field_place(
+        &mut self,
+        value: Box<Expr>,
+        access_kind: FieldAccess,
+    ) -> CodegenResult<PointerValue<'llvm>> {
+        match access_kind {
+            FieldAccess::Name(name) => {
+                let field_idx = match self.types.get_type(value.ty) {
+                    Type::Struct(struct_id) => self
+                        .types
+                        .get_struct(*struct_id)
+                        .field_idx(&name)
+                        .expect("bug: no index for field found"),
+                    _ => panic!("bug: non-struct value in field expr"),
+                };
+
+                let struct_ty = self.lower_type(value.ty).into_struct_type();
+                let struct_value = self.lower_place(*value)?;
+
+                Ok(self.builder.build_struct_gep(
+                    struct_ty,
+                    struct_value,
+                    field_idx as u32,
+                    &name,
+                )?)
+            }
+            FieldAccess::Deref => {
+                // Note: lower expr does a single load, so everything is pretty OK ^~^
+                let value = self
+                    .lower_expr(*value)?
+                    .expect("bug: no value in deref field expr");
+                Ok(value.into_pointer_value())
+            }
+        }
+    }
+
+    fn lower_intrinsic_field_place(
+        &mut self,
+        value: Box<Expr>,
+        field: IntrinsicField,
+    ) -> CodegenResult<PointerValue<'llvm>> {
+        match field {
+            IntrinsicField::Len => match self.types.get_type(value.ty) {
+                Type::Array { len, .. } => {
+                    let array_len = self.ctxt.i64_type().const_int(*len as u64, false);
+                    let global = self
+                        .module
+                        .add_global(self.ctxt.i64_type(), None, "array_len");
+                    global.set_initializer(&array_len);
+
+                    Ok(global.as_pointer_value())
+                }
+                Type::Slice(_) => {
+                    let slice_ty = self.lower_type(value.ty);
                     let value = self.lower_place(*value)?;
 
                     Ok(self
                         .builder
-                        .build_struct_gep(struct_ty, value, field_idx as u32, &name)?)
-                }
-                FieldAccess::Deref => {
-                    let value = self
-                        .lower_expr(*value)?
-                        .expect("bug: no value in deref field expr");
-                    Ok(value.into_pointer_value())
-                }
-            },
-            ExprKind::IntrinsicField { value, field } => match field {
-                IntrinsicField::Len => match self.types.get_type(value.ty) {
-                    Type::Array { len, .. } => {
-                        let len = self.ctxt.i64_type().const_int(*len as u64, false);
-                        let global =
-                            self.module
-                                .add_global(self.ctxt.i64_type(), None, "array_len");
-                        global.set_initializer(&len);
-
-                        Ok(global.as_pointer_value())
-                    }
-                    Type::Slice(_) => {
-                        let ty = self.lower_type(value.ty);
-                        let value = self.lower_place(*value)?;
-
-                        Ok(self.builder.build_struct_gep(ty, value, 0, "slice_len")?)
-                    }
-                    _ => unreachable!(),
-                },
-                IntrinsicField::Data => match self.types.get_type(value.ty) {
-                    Type::Slice(_) => {
-                        let ty = self.lower_type(value.ty);
-                        let value = self.lower_place(*value)?;
-
-                        Ok(self.builder.build_struct_gep(ty, value, 1, "slice_len")?)
-                    }
-                    _ => unreachable!(),
-                },
-            },
-            ExprKind::Index { value, index } => match self.types.get_type(value.ty) {
-                Type::Array { .. } => {
-                    let ty = self.lower_type(value.ty);
-                    let value = self.lower_place(*value)?;
-
-                    let zero = self.ctxt.i64_type().const_zero();
-                    let index = self
-                        .lower_expr(*index)?
-                        .expect("bug: no value for index in index expr")
-                        .into_int_value();
-
-                    unsafe {
-                        Ok(self
-                            .builder
-                            .build_in_bounds_gep(ty, value, &[zero, index], "index")?)
-                    }
-                }
-                Type::Ptr(pointee_ty) => {
-                    let pointee_ty = self.lower_type(*pointee_ty);
-                    let value = self
-                        .lower_expr(*value)?
-                        .expect("bug: no value for index of ptr")
-                        .into_pointer_value();
-
-                    let index = self
-                        .lower_expr(*index)?
-                        .expect("bug: no value for index in index expr")
-                        .into_int_value();
-
-                    unsafe {
-                        Ok(self.builder.build_in_bounds_gep(
-                            pointee_ty,
-                            value,
-                            &[index],
-                            "index",
-                        )?)
-                    }
-                }
-                Type::Slice(elem_ty) => {
-                    let slice_ty = self.lower_type(value.ty);
-                    let elem_ty = self.lower_type(*elem_ty);
-
-                    let slice_ptr = self.lower_place(*value)?;
-
-                    let ptr_to_data_field =
-                        self.builder
-                            .build_struct_gep(slice_ty, slice_ptr, 1, "slice.data.ptr")?;
-                    let ptr_to_data = self
-                        .builder
-                        .build_load(
-                            self.ctxt.ptr_type(AddressSpace::default()),
-                            ptr_to_data_field,
-                            "slice.data",
-                        )?
-                        .into_pointer_value();
-
-                    let index = self
-                        .lower_expr(*index)?
-                        .expect("bug: no value for index in index expr")
-                        .into_int_value();
-
-                    unsafe {
-                        Ok(self.builder.build_in_bounds_gep(
-                            elem_ty,
-                            ptr_to_data,
-                            &[index],
-                            "index",
-                        )?)
-                    }
+                        .build_struct_gep(slice_ty, value, 0, "slice_len")?)
                 }
                 _ => unreachable!(),
             },
+            IntrinsicField::Data => match self.types.get_type(value.ty) {
+                Type::Slice(_) => {
+                    let slice_ty = self.lower_type(value.ty);
+                    let value = self.lower_place(*value)?;
+
+                    Ok(self
+                        .builder
+                        .build_struct_gep(slice_ty, value, 1, "slice_data")?)
+                }
+                _ => unreachable!(),
+            },
+        }
+    }
+
+    fn lower_array_index_place(
+        &mut self,
+        value: Box<Expr>,
+        index: Box<Expr>,
+        elem_ty: TypeId,
+    ) -> CodegenResult<PointerValue<'llvm>> {
+        let elem_ty = self.lower_type(elem_ty);
+        let array_ptr = self.lower_place(*value)?;
+
+        let index = self
+            .lower_expr(*index)?
+            .expect("bug: no value for index in index expr")
+            .into_int_value();
+
+        unsafe {
+            Ok(self
+                .builder
+                .build_in_bounds_gep(elem_ty, array_ptr, &[index], "index")?)
+        }
+    }
+
+    fn lower_ptr_index_place(
+        &mut self,
+        value: Box<Expr>,
+        index: Box<Expr>,
+        elem_ty: TypeId,
+    ) -> CodegenResult<PointerValue<'llvm>> {
+        let elem_ty = self.lower_type(elem_ty);
+        let ptr_ty = self.lower_type(value.ty);
+
+        let ptr_to_ptr = self.lower_place(*value)?;
+        let ptr = self
+            .builder
+            .build_load(ptr_ty, ptr_to_ptr, "load_ptr_to_ptr")?
+            .into_pointer_value();
+
+        let index = self
+            .lower_expr(*index)?
+            .expect("bug: no value for index in index expr")
+            .into_int_value();
+
+        unsafe {
+            Ok(self
+                .builder
+                .build_in_bounds_gep(elem_ty, ptr, &[index], "index")?)
+        }
+    }
+
+    fn lower_slice_index_place(
+        &mut self,
+        value: Box<Expr>,
+        index: Box<Expr>,
+        elem_ty: TypeId,
+    ) -> CodegenResult<PointerValue<'llvm>> {
+        let slice_ty = self.lower_type(value.ty);
+        let elem_ty = self.lower_type(elem_ty);
+
+        let slice_ptr = self.lower_place(*value)?;
+
+        let ptr_to_data_field =
+            self.builder
+                .build_struct_gep(slice_ty, slice_ptr, 1, "slice.data.ptr")?;
+        let ptr_to_data = self
+            .builder
+            .build_load(
+                self.ctxt.ptr_type(AddressSpace::default()),
+                ptr_to_data_field,
+                "slice.data",
+            )?
+            .into_pointer_value();
+
+        let index = self
+            .lower_expr(*index)?
+            .expect("bug: no value for index in index expr")
+            .into_int_value();
+
+        unsafe {
+            Ok(self
+                .builder
+                .build_in_bounds_gep(elem_ty, ptr_to_data, &[index], "index")?)
+        }
+    }
+
+    fn lower_index_place(
+        &mut self,
+        value: Box<Expr>,
+        index: Box<Expr>,
+    ) -> CodegenResult<PointerValue<'llvm>> {
+        match self.types.get_type(value.ty) {
+            Type::Array { ty, .. } => self.lower_array_index_place(value, index, *ty),
+            Type::Ptr(ty) => self.lower_ptr_index_place(value, index, *ty),
+            Type::Slice(ty) => self.lower_slice_index_place(value, index, *ty),
+            _ => unreachable!(),
+        }
+    }
+
+    fn lower_place(&mut self, expr: Expr) -> CodegenResult<PointerValue<'llvm>> {
+        match expr.kind {
+            ExprKind::Id(id) => self.lower_id_place(id),
+            ExprKind::Field { value, kind } => self.lower_field_place(value, kind),
+            ExprKind::IntrinsicField { value, field } => {
+                self.lower_intrinsic_field_place(value, field)
+            }
+            ExprKind::Index { value, index } => self.lower_index_place(value, index),
             _ => {
                 let value = self.lower_expr(expr)?.expect("bug: no value for place");
                 let tmp = self
