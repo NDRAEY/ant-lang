@@ -79,6 +79,18 @@ impl<'a> ControlFlowAnalyser<'a> {
                 }
                 None => false,
             },
+            StmtKind::Case { arms, else_, .. } => match else_ {
+                Some(else_) => {
+                    let mut always_returns = Self::block_always_returns(else_);
+
+                    for arm in arms {
+                        always_returns &= Self::block_always_returns(&arm.then);
+                    }
+
+                    always_returns
+                }
+                None => false,
+            },
             StmtKind::Block(block) => Self::block_always_returns(&block),
             StmtKind::Return(_) => true,
             _ => false,
