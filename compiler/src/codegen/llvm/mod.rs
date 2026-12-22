@@ -25,9 +25,7 @@ use inkwell::{
     module::{Linkage, Module},
     targets::{TargetData, TargetMachine},
     types::{BasicMetadataTypeEnum, BasicType, BasicTypeEnum, FunctionType, StructType},
-    values::{
-        ArrayValue, BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue, ValueKind,
-    },
+    values::{BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue, ValueKind},
 };
 use nohash_hasher::BuildNoHashHasher;
 use thin_vec::ThinVec;
@@ -514,7 +512,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 .into(),
             BinOp::Ne => self
                 .builder
-                .build_float_compare(inkwell::FloatPredicate::ONE, lhs, rhs, "fne")?
+                .build_float_compare(inkwell::FloatPredicate::UNE, lhs, rhs, "fne")?
                 .into(),
             BinOp::Lt => self
                 .builder
@@ -961,6 +959,8 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         match field {
             IntrinsicField::Len => match self.types.get_type(value.ty) {
                 Type::Array { len, .. } => {
+                    let _ = self.lower_place(*value)?;
+
                     let array_len = self.ctxt.i64_type().const_int(*len as u64, false);
                     let global = self
                         .module
@@ -1402,7 +1402,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             StmtKind::Break => self.lower_break_stmt(),
             StmtKind::Continue => self.lower_continue_stmt(),
             StmtKind::Expr(expr) => {
-                let _ = self.lower_expr(expr);
+                let _ = self.lower_expr(expr)?;
                 Ok(())
             }
         }
@@ -1427,6 +1427,12 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
     fn lower_block(&mut self, block: Block) -> CodegenResult<()> {
         self.push_scope();
+
+        for stmt in &block.stmts {
+            if let StmtKind::Decl(decl) = &stmt.kind {
+                self.register_decl(decl)?;
+            }
+        }
 
         for stmt in block.stmts {
             if self.is_terminated() {
@@ -1517,13 +1523,56 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         elements: ThinVec<Expr>,
     ) -> CodegenResult<BasicValueEnum<'llvm>> {
         let ty = self.lower_type(ty).into_array_type();
+        let elem_ty = ty.get_element_type();
 
         let elements = elements
             .into_iter()
-            .map(|e| Ok(self.eval_const_expr(e)?.into_array_value()))
-            .collect::<CodegenResult<ThinVec<ArrayValue>>>()?;
+            .map(|e| Ok(self.eval_const_expr(e)?))
+            .collect::<CodegenResult<ThinVec<BasicValueEnum<'llvm>>>>()?;
 
-        Ok(ty.const_array(&elements).into())
+        Ok(match elem_ty {
+            BasicTypeEnum::ArrayType(array_type) => array_type
+                .const_array(
+                    &elements
+                        .into_iter()
+                        .map(|e| e.into_array_value())
+                        .collect::<Vec<_>>(),
+                )
+                .into(),
+            BasicTypeEnum::FloatType(float_type) => float_type
+                .const_array(
+                    &elements
+                        .into_iter()
+                        .map(|e| e.into_float_value())
+                        .collect::<Vec<_>>(),
+                )
+                .into(),
+            BasicTypeEnum::IntType(int_type) => int_type
+                .const_array(
+                    &elements
+                        .into_iter()
+                        .map(|e| e.into_int_value())
+                        .collect::<Vec<_>>(),
+                )
+                .into(),
+            BasicTypeEnum::PointerType(pointer_type) => pointer_type
+                .const_array(
+                    &elements
+                        .into_iter()
+                        .map(|e| e.into_pointer_value())
+                        .collect::<Vec<_>>(),
+                )
+                .into(),
+            BasicTypeEnum::StructType(struct_type) => struct_type
+                .const_array(
+                    &elements
+                        .into_iter()
+                        .map(|e| e.into_struct_value())
+                        .collect::<Vec<_>>(),
+                )
+                .into(),
+            _ => unreachable!(),
+        })
     }
 
     fn eval_struct_const(
