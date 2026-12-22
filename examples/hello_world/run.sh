@@ -1,1 +1,1 @@
-alan test.ln ../../std/io.ln  --linker-flags ../../std/intrinsics/target/debug/libintrinsics.a
+ant test.ln ../../std/io.ln  --linker-flags ../../std/intrinsics/target/debug/libintrinsics.a

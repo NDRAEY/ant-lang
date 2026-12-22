@@ -31,23 +31,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "alan"
-version = "0.1.0"
-dependencies = [
- "clap",
- "inkwell",
- "lasso",
- "miette",
- "mimalloc",
- "nohash-hasher",
- "phf",
- "rayon",
- "smallvec",
- "thin-vec",
- "thiserror",
-]
-
-[[package]]
 name = "allocator-api2"
 version = "0.2.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -101,6 +84,23 @@ dependencies = [
  "anstyle",
  "once_cell_polyfill",
  "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "ant"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "inkwell",
+ "lasso",
+ "miette",
+ "mimalloc",
+ "nohash-hasher",
+ "phf",
+ "rayon",
+ "smallvec",
+ "thin-vec",
+ "thiserror",
 ]
 
 [[package]]
