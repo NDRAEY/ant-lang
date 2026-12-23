@@ -201,6 +201,26 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         let _ = self.current_function_mut().loops.pop();
     }
 
+    fn create_entry_block_alloca(
+        &self,
+        ty: BasicTypeEnum<'llvm>,
+        name: &str,
+    ) -> CodegenResult<PointerValue<'llvm>> {
+        let builder = self.ctxt.create_builder();
+        let entry_block = self
+            .current_function()
+            .value
+            .get_first_basic_block()
+            .unwrap();
+
+        match entry_block.get_first_instruction() {
+            Some(first_instr) => builder.position_before(&first_instr),
+            None => builder.position_at_end(entry_block),
+        }
+
+        Ok(builder.build_alloca(ty, name)?)
+    }
+
     fn lower_type(&mut self, id: TypeId) -> BasicTypeEnum<'llvm> {
         if let Some(ty) = self.ty_to_llvm.get(&id) {
             return *ty;
@@ -851,7 +871,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         for (i, param) in params.into_iter().enumerate() {
             let ty = self.lower_type(param.ty);
 
-            let ptr = self.builder.build_alloca(ty, &param.sym.to_string())?;
+            let ptr = self.create_entry_block_alloca(ty, &format!("param_{:?}", &param.sym))?;
             let value = self
                 .current_function()
                 .value
@@ -1099,9 +1119,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             ExprKind::Index { value, index } => self.lower_index_place(value, index),
             _ => {
                 let value = self.lower_expr(expr)?.expect("bug: no value for place");
-                let tmp = self
-                    .builder
-                    .build_alloca(value.get_type(), "tmp_alloca_var")?;
+                let tmp = self.create_entry_block_alloca(value.get_type(), "tmp_place_alloca")?;
                 self.builder.build_store(tmp, value)?;
                 Ok(tmp)
             }
@@ -1479,7 +1497,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         for (i, param) in params.into_iter().enumerate() {
             let ty = self.lower_type(param.ty);
 
-            let ptr = self.builder.build_alloca(ty, &param.sym.to_string())?;
+            let ptr = self.create_entry_block_alloca(ty, &format!("param_{:?}", &param.sym))?;
             let value = self
                 .current_function()
                 .value
@@ -1629,9 +1647,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
     fn lower_local_var_decl(&mut self, var_decl: VarDecl) -> CodegenResult<()> {
         let var_ty = self.lower_type(var_decl.ty);
-        let var = self
-            .builder
-            .build_alloca(var_ty, &format!("var_{}", var_decl.sym))?;
+        let var = self.create_entry_block_alloca(var_ty, &format!("var_{:?}", &var_decl.sym))?;
 
         self.sym_to_llvm.insert(var_decl.sym, SymbolValue::Var(var));
 
