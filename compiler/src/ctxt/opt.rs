@@ -4,12 +4,12 @@ pub static VALID_OPT_LEVELS: [&str; 5] = ["0", "1", "2", "3", "s"];
 
 #[derive(Copy, Clone)]
 pub enum OptLevel {
-    None,     // -O0
-    Low,      // -O1
-    Medium,   // -O2
-    High,     // -O3
+    None,   // -O0
+    Low,    // -O1
+    Medium, // -O2
+    High,   // -O3
 
-    Size,     // -Os
+    Size, // -Os
 }
 
 impl TryFrom<char> for OptLevel {
@@ -22,7 +22,7 @@ impl TryFrom<char> for OptLevel {
             '2' => Ok(Self::Medium),
             '3' => Ok(Self::High),
             's' => Ok(Self::Size),
-            ol => Err(ArgumentError::InvalidOptLevel(ol))
+            ol => Err(ArgumentError::InvalidOptLevel(ol)),
         }
     }
 }
