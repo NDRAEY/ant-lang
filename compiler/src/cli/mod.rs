@@ -64,7 +64,7 @@ pub fn run() {
 
             eprintln!("{report:?}");
 
-            return;
+            std::process::exit(1);
         }
     };
 
@@ -112,5 +112,7 @@ pub fn run() {
         let report: miette::Report = err.into();
 
         eprintln!("{report:?}");
+
+        std::process::exit(1);
     }
 }
