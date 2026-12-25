@@ -5,9 +5,22 @@ pub mod opt;
 pub mod source_map;
 
 use crate::{
-    codegen::llvm::{CodeGenerator, CodegenResults}, ctxt::{
-        debug::DebugOptions, emit::Emit, errors::CompileError, opt::OptLevel, source_map::{FileId, SourceMap},
-    }, flow::ControlFlowAnalyser, lex::Lexer, link::{LinkResults, Linkage, Linker}, parse::{Parser, ast}, repr::ReprChecker, resolve::{ResolveResults, Resolver}, tycheck::{TypeCheckResults, TypeChecker}, util::NoHashMap,
+    codegen::llvm::{CodeGenerator, CodegenResults},
+    ctxt::{
+        debug::DebugOptions,
+        emit::EmitKind,
+        errors::CompileError,
+        opt::OptLevel,
+        source_map::{FileId, SourceMap},
+    },
+    flow::ControlFlowAnalyser,
+    lex::Lexer,
+    link::{LinkResults, Linkage, Linker},
+    parse::{Parser, ast},
+    repr::ReprChecker,
+    resolve::{ResolveResults, Resolver},
+    tycheck::{TypeCheckResults, TypeChecker},
+    util::NoHashMap,
 };
 use inkwell::{
     context::Context,
@@ -17,7 +30,9 @@ use inkwell::{
 };
 use nohash_hasher::BuildNoHashHasher;
 use std::{
-    fs::{self}, path::{Path, PathBuf}, time::Instant,
+    fs::{self},
+    path::{Path, PathBuf},
+    time::Instant,
 };
 
 /// Defines compilation's input data
@@ -25,7 +40,7 @@ pub struct CompileInput {
     pub files: Vec<PathBuf>,
     pub linker: Linker,
     pub linker_flags: Vec<String>,
-    pub optlevel: OptLevel,
+    pub opt_level: OptLevel,
     pub emits: Vec<emit::Emit>,
     pub target: Option<String>,
     pub dbg_opts: DebugOptions,
@@ -154,7 +169,7 @@ impl CompileCtxt {
                 &target_triple,
                 "generic",
                 "",
-                self.input.optlevel.into(),
+                self.input.opt_level.into(),
                 RelocMode::PIC,
                 CodeModel::Default,
             )
@@ -220,6 +235,30 @@ impl CompileCtxt {
         Ok(())
     }
 
+    fn emit(&mut self, codegen_results: CodegenResults) -> Result<(), CompileError> {
+        for emit in &self.input.emits {
+            let filename = emit.output_path.clone().unwrap_or_else(|| {
+                PathBuf::from(format!(
+                    "{}.{}",
+                    codegen_results.module.get_name().to_string_lossy(),
+                    match emit.kind {
+                        emit::EmitKind::Asm => ".s",
+                        emit::EmitKind::Obj => ".o",
+                        emit::EmitKind::IR => ".ll",
+                    }
+                ))
+            });
+
+            match emit.kind {
+                EmitKind::Asm => self.emit_assembly(&filename, &codegen_results)?,
+                EmitKind::Obj => self.emit_object(&filename, &codegen_results)?,
+                EmitKind::IR => codegen_results.module.print_to_file(&filename)?,
+            };
+        }
+
+        Ok(())
+    }
+
     pub fn compile(&mut self) -> Result<(), CompileError> {
         if self.input.dbg_opts.print_files {
             println!("Files: {:#?}", self.input.files);
@@ -257,31 +296,7 @@ impl CompileCtxt {
         let codegen_results = self.codegen(typecheck_results, &ctxt)?;
 
         if !self.input.emits.is_empty() {
-            for emit in &self.input.emits {
-                match emit {
-                    Emit::Asm { output_path} => {
-                        let filename = output_path.clone().unwrap_or_else(|| {
-                            PathBuf::from(format!("{}.s", codegen_results.module.get_name().to_string_lossy()))
-                        });
-
-                        self.emit_assembly(&filename, &codegen_results)?
-                    }
-                    Emit::Obj { output_path} => {
-                        let filename = output_path.clone().unwrap_or_else(|| {
-                            PathBuf::from(format!("{}.o", codegen_results.module.get_name().to_string_lossy()))
-                        });
-
-                        self.emit_object(&filename, &codegen_results)?
-                    }
-                    Emit::Ir { output_path}=> {
-                        let filename = output_path.clone().unwrap_or_else(|| {
-                            PathBuf::from(format!("{}.ll", codegen_results.module.get_name().to_string_lossy()))
-                        });
-
-                        codegen_results.module.print_to_file(&filename)?;
-                    }
-                };
-            }
+            self.emit(codegen_results)?;
         } else {
             self.link(codegen_results)?;
         }

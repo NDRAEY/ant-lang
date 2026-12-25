@@ -1,8 +1,14 @@
 use std::path::PathBuf;
 
+#[derive(Debug, Clone, Copy)]
+pub enum EmitKind {
+    Asm,
+    Obj,
+    IR,
+}
+
 #[derive(Debug, Clone)]
-pub enum Emit {
-    Asm { output_path: Option<PathBuf> },
-    Obj { output_path: Option<PathBuf> },
-    Ir { output_path: Option<PathBuf> }
+pub struct Emit {
+    pub kind: EmitKind,
+    pub output_path: Option<PathBuf>,
 }
