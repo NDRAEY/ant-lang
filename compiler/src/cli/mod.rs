@@ -1,7 +1,13 @@
 use crate::{
-    cli::key_value::KeyValue, ctxt::{
-        CompileCtxt, CompileInput, debug::DebugOptions, emit::Emit, errors::{ArgumentError, CompileError}, opt::OptLevel,
-    }, link::Linker,
+    cli::key_value::KeyValue,
+    ctxt::{
+        CompileCtxt, CompileInput,
+        debug::DebugOptions,
+        emit::{Emit, EmitKind},
+        errors::{ArgumentError, CompileError},
+        opt::OptLevel,
+    },
+    link::Linker,
 };
 use clap::{Parser, ValueEnum};
 use std::path::PathBuf;
@@ -32,7 +38,7 @@ struct Args {
     linker_flags: Option<raw_args::RawArgs>,
 
     #[arg(short('O'), default_value_t = '0')]
-    optlevel: char,
+    opt_level: char,
 
     #[arg(
         long,
@@ -56,7 +62,7 @@ struct Args {
 pub fn run() {
     let args = Args::parse();
 
-    let optlevel = match OptLevel::try_from(args.optlevel) {
+    let opt_level = match OptLevel::try_from(args.opt_level) {
         Ok(ol) => ol,
         Err(e) => {
             let err = CompileError::from(e);
@@ -83,17 +89,20 @@ pub fn run() {
         .map(|KeyValue { key, value }| {
             let output_path = value.map(PathBuf::from);
 
-            match key.as_str() {
-                "asm" => Emit::Asm { output_path },
-                "obj" => Emit::Obj { output_path },
-                "ir" => Emit::Ir { output_path },
-                _ => {
-                    let report: miette::Report = ArgumentError::InvalidEmitKind(key).into();
+            Emit {
+                kind: match key.as_str() {
+                    "asm" => EmitKind::Asm,
+                    "obj" => EmitKind::Obj,
+                    "ir" => EmitKind::IR,
+                    _ => {
+                        let report: miette::Report = ArgumentError::InvalidEmitKind(key).into();
 
-                    eprintln!("{report}");
+                        eprintln!("{report}");
 
-                    std::process::exit(1);
-                }
+                        std::process::exit(1);
+                    }
+                },
+                output_path,
             }
         })
         .collect();
@@ -102,7 +111,7 @@ pub fn run() {
         files: args.files,
         linker: args.linker.unwrap_or(Linker::Mold),
         linker_flags: args.linker_flags.map(|x| x.0).unwrap_or(vec![]),
-        optlevel,
+        opt_level,
         emits: emit_opts,
         target: args.target,
         dbg_opts,
