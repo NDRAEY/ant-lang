@@ -1,20 +1,16 @@
-use std::{process::id, ptr};
-
 use crate::{
     codegen::llvm::{
         CodeGenerator, CodegenResult,
         abi::generic::{Class, PassMode, classify},
     },
-    tycheck::{
-        tir::ProcParam,
-        ty::{Type, TypeId},
-    },
+    tycheck::ty::TypeId,
 };
 use inkwell::{
     AddressSpace,
+    attributes::{Attribute, AttributeLoc},
     module::Linkage,
-    types::{BasicMetadataTypeEnum, BasicType, BasicTypeEnum, FunctionType},
-    values::{BasicMetadataValueEnum, BasicValueEnum, FunctionValue},
+    types::{AnyType, BasicMetadataTypeEnum, BasicType, BasicTypeEnum, FunctionType},
+    values::{BasicMetadataValueEnum, BasicValueEnum, CallSiteValue, FunctionValue, PointerValue},
 };
 
 struct RawExternFunctionData<'llvm> {
@@ -22,6 +18,9 @@ struct RawExternFunctionData<'llvm> {
     params: Vec<PassMode<'llvm>>,
     result: Option<PassMode<'llvm>>,
 }
+
+type WrapperArgs<'llvm> = Vec<BasicMetadataValueEnum<'llvm>>;
+type WrapperReturnPtr<'llvm> = Option<PointerValue<'llvm>>;
 
 impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
     /// Merges classes into single value
@@ -175,14 +174,119 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         }
     }
 
-    pub fn prepare_extern_wrapper(
+    fn build_extern_wrapper_args(
+        &mut self,
+        wrapper_fn: FunctionValue<'llvm>,
+        extern_fn_data: &RawExternFunctionData<'llvm>,
+    ) -> CodegenResult<(WrapperReturnPtr<'llvm>, WrapperArgs<'llvm>)> {
+        let mut return_ptr = None;
+        let mut args: Vec<BasicMetadataValueEnum<'llvm>> = Vec::new();
+
+        if let Some(return_mode) = extern_fn_data.result {
+            if let PassMode::Indirect = return_mode {
+                let ptr = self.create_entry_block_alloca(
+                    wrapper_fn
+                        .get_type()
+                        .get_return_type()
+                        .expect("bug: got empty return type when return mode is indirect"),
+                    "return_value_ptr",
+                )?;
+                return_ptr = Some(ptr);
+                args.push(ptr.into())
+            }
+        }
+
+        for (value, mode) in wrapper_fn.get_param_iter().zip(&extern_fn_data.params) {
+            match mode {
+                PassMode::Direct => args.push(value.into()),
+                PassMode::Indirect => {
+                    let ptr = self.create_entry_block_alloca(value.get_type(), "indirect_arg")?;
+                    self.builder.build_store(ptr, value)?;
+                    args.push(ptr.into());
+                }
+                PassMode::Coerce(ty) => {
+                    let value = self.reinterpret(value, *ty, *ty)?;
+                    args.push(value.into())
+                }
+            }
+        }
+
+        Ok((return_ptr, args))
+    }
+
+    fn build_byval_attributes(
+        &mut self,
+        wrapper_fn: FunctionValue<'llvm>,
+        data: &RawExternFunctionData<'llvm>,
+        call: CallSiteValue<'llvm>,
+    ) {
+        let shift = matches!(data.result, Some(PassMode::Indirect)) as u32;
+        let byval = Attribute::get_named_enum_kind_id("byval");
+
+        for (i, (param, mode)) in wrapper_fn.get_param_iter().zip(&data.params).enumerate() {
+            if let PassMode::Indirect = mode {
+                let ty = param.get_type().as_any_type_enum();
+                let attr = self.ctxt.create_type_attribute(byval, ty);
+                let loc = AttributeLoc::Param(i as u32 + shift);
+
+                data.function.add_attribute(loc, attr);
+                call.add_attribute(loc, attr);
+            }
+        }
+    }
+
+    fn build_extern_wrapper_return(
+        &mut self,
+        wrapper_fn: FunctionValue<'llvm>,
+        extern_fn_data: &RawExternFunctionData<'llvm>,
+        call_result_value: CallSiteValue<'llvm>,
+        return_ptr: Option<PointerValue<'llvm>>,
+    ) -> CodegenResult<()> {
+        match extern_fn_data.result {
+            Some(mode) => match mode {
+                PassMode::Direct => {
+                    self.builder.build_return(Some(
+                        &call_result_value.try_as_basic_value().expect_basic(
+                            "bug: no basic value for result when result pass mode is `direct`",
+                        ),
+                    ))?;
+                }
+                PassMode::Indirect => {
+                    let value = self.builder.build_load(
+                        wrapper_fn.get_type().get_return_type().expect(
+                            "bug: no return type in function when result pass mode is `indirect`",
+                        ),
+                        return_ptr.expect("bug: no return ptr when result pass mode is `indirect`"),
+                        "result",
+                    )?;
+                    self.builder.build_return(Some(&value))?;
+                }
+                PassMode::Coerce(from_ty) => {
+                    let to_ty = wrapper_fn
+                        .get_type()
+                        .get_return_type()
+                        .expect("bug: no return type when result pass mode is `coerce`");
+                    let result = call_result_value.try_as_basic_value().expect_basic(
+                        "bug: no basic value for result when result pass mode is `coerce`",
+                    );
+                    let value = self.reinterpret(result, from_ty, to_ty)?;
+                    self.builder.build_return(Some(&value))?;
+                }
+            },
+            None => {
+                self.builder.build_return(None)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn prepare_extern_wrapper_amd64(
         &mut self,
         name: &str,
         params: &[TypeId],
         result: TypeId,
     ) -> CodegenResult<FunctionValue<'llvm>> {
-        let ptr_ty = self.ctxt.ptr_type(AddressSpace::default());
-
         let wrapper_ty = self.make_fn_type(result, &params);
         let wrapper_fn = self.module.add_function(
             &format!("{name}_wrapper"),
@@ -192,44 +296,33 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
         let extern_fn_data = self.prepare_raw_extern(name, wrapper_ty);
 
-        
         let saved_block = self.builder.get_insert_block();
 
         let entry = self.ctxt.append_basic_block(wrapper_fn, "entry");
         self.builder.position_at_end(entry);
 
-        let mut args: Vec<BasicMetadataValueEnum<'llvm>> = Vec::new();
+        self.push_function(wrapper_fn);
 
-        if let Some(return_mode) = extern_fn_data.result {
-            let result = if matches!(return_mode, PassMode::Indirect) {
-                let ret_ptr = self.create_entry_block_alloca(ptr_ty.into(), "return_ptr")?;
-                args.push(ret_ptr.into());
+        let (return_ptr, args) = self.build_extern_wrapper_args(wrapper_fn, &extern_fn_data)?;
 
-                self.builder
-                    .build_direct_call(extern_fn_data.function, &args, "raw_result");
-                let result = self.builder.build_load(
-                    wrapper_ty.get_return_type().expect(
-                        "bug: no phyiscal return type for wrapper function when return mode exists",
-                    ),
-                    ret_ptr,
-                    name,
-                )?;
-
-                Some(result)
-            } else {
-                self.builder
-                    .build_direct_call(extern_fn_data.function, &args, "raw_result")?
-                    .into()
-            };
-        } else {
+        let call_result_value =
             self.builder
-                .build_direct_call(extern_fn_data.function, &args, "raw_result");
-        }
+                .build_direct_call(extern_fn_data.function, &args, "raw_result")?;
+
+        self.build_byval_attributes(wrapper_fn, &extern_fn_data, call_result_value);
+        self.build_extern_wrapper_return(
+            wrapper_fn,
+            &extern_fn_data,
+            call_result_value,
+            return_ptr,
+        )?;
 
         if let Some(saved_block) = saved_block {
             self.builder.position_at_end(saved_block);
         }
 
-        wrapper_fn
+        self.pop_function();
+
+        Ok(wrapper_fn)
     }
 }

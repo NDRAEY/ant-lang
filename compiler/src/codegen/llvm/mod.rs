@@ -1,6 +1,8 @@
 pub mod abi;
 pub mod errors;
 
+use std::str::FromStr;
+
 use crate::{
     codegen::llvm::errors::CodegenError,
     parse::ast::{AssignOp, BinOp, FieldAccess, Lit, UnOp},
@@ -23,12 +25,13 @@ use inkwell::{
     basic_block::BasicBlock,
     builder::Builder,
     context::Context,
-    module::{Linkage, Module},
-    targets::{TargetData, TargetMachine},
+    module::Module,
+    targets::{TargetData, TargetMachine, TargetTriple},
     types::{BasicMetadataTypeEnum, BasicType, BasicTypeEnum, FunctionType, StructType},
     values::{BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue, ValueKind},
 };
 use nohash_hasher::BuildNoHashHasher;
+use target_lexicon::{Architecture, Triple};
 use thin_vec::ThinVec;
 
 pub type CodegenResult<T> = Result<T, CodegenError>;
@@ -65,7 +68,9 @@ pub struct CodeGenerator<'llvm, 'a> {
     ctxt: &'llvm Context,
     builder: Builder<'llvm>,
     module: Module<'llvm>,
+
     target_data: TargetData,
+    target_triple: TargetTriple,
 
     types: &'a TypeTable,
 
@@ -81,6 +86,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         module_name: &str,
         types: &'a TypeTable,
         target_data: TargetData,
+        target_triple: TargetTriple,
     ) -> Self {
         let module = ctxt.create_module(module_name);
         let builder = ctxt.create_builder();
@@ -90,6 +96,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             module,
             builder,
             target_data,
+            target_triple,
             types,
             ty_to_llvm: NoHashMap::with_capacity_and_hasher(
                 types.types().len(),
@@ -890,11 +897,12 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 self.builder.build_unreachable()?;
             }
         }
-        self.pop_function();
 
         if let Some(saved_block) = saved_block {
             self.builder.position_at_end(saved_block);
         }
+
+        self.pop_function();
 
         Ok(function.as_global_value().as_pointer_value().into())
     }
@@ -1688,13 +1696,37 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         sym: SymbolId,
         params: &[ProcParam],
         result: TypeId,
-        linkage: Option<Linkage>,
     ) -> CodegenResult<()> {
         let param_tys = params.iter().map(|p| p.ty).collect::<Vec<_>>();
         let fn_type = self.make_fn_type(result, &param_tys);
 
-        let function = self.module.add_function(&name, fn_type, linkage);
+        let function = self.module.add_function(&name, fn_type, None);
 
+        self.sym_to_llvm.insert(sym, SymbolValue::Func(function));
+
+        Ok(())
+    }
+
+    fn register_extern_proc(
+        &mut self,
+        name: &str,
+        sym: SymbolId,
+        params: &[ProcParam],
+        result: TypeId,
+    ) -> CodegenResult<()> {
+        let param_tys = params.iter().map(|p| p.ty).collect::<Vec<_>>();
+
+        let function = match Triple::from_str(&self.target_triple.to_string()) {
+            Ok(triple) => match triple.architecture {
+                Architecture::X86_64 => {
+                    self.prepare_extern_wrapper_amd64(name, &param_tys, result)?
+                }
+                Architecture::Aarch64(_) => todo!("todo: arrch64 support"),
+                Architecture::Riscv64(_) => todo!("todo: riscv support"),
+                arch => panic!("unsupported externals architecture `{arch}`"),
+            },
+            Err(_) => panic!("bug: unsupported target"),
+        };
         self.sym_to_llvm.insert(sym, SymbolValue::Func(function));
 
         Ok(())
@@ -1737,19 +1769,13 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
     fn register_const_decl(&mut self, const_decl: &ConstDecl) -> CodegenResult<()> {
         match &const_decl.value {
             ConstValue::Proc { params, result, .. } => {
-                self.register_proc(&const_decl.name, const_decl.sym, params, *result, None)
+                self.register_proc(&const_decl.name, const_decl.sym, params, *result)
             }
             ConstValue::ExternalProc {
                 name,
                 params,
                 result,
-            } => self.register_proc(
-                name,
-                const_decl.sym,
-                params,
-                *result,
-                Some(Linkage::External),
-            ),
+            } => self.register_extern_proc(name, const_decl.sym, params, *result),
             ConstValue::Enum { repr, members } => {
                 self.register_enum_const(*repr, members.to_owned())
             }

@@ -176,8 +176,13 @@ impl CompileCtxt {
             .unwrap();
         let target_data = target_machine.get_target_data();
 
-        let code_generator =
-            CodeGenerator::new(ctxt, "test", &typecheck_results.types_table, target_data);
+        let code_generator = CodeGenerator::new(
+            ctxt,
+            "test",
+            &typecheck_results.types_table,
+            target_data,
+            target_triple,
+        );
         let module = code_generator.lower_program(typecheck_results.tir)?;
 
         module.verify()?;

@@ -48,10 +48,6 @@ impl Class {
             Class::Padding(_) => None,
         }
     }
-
-    pub(crate) fn is_float(self) -> bool {
-        matches!(self, Class::Float(_))
-    }
 }
 
 pub(crate) fn classify(target_data: &TargetData, typ: BasicTypeEnum, classes: &mut Vec<Class>) {
