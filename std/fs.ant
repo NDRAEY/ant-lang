@@ -1,5 +1,16 @@
+__fopen :: extern "fopen" |name: *u8, mode: *u8| -> *void;
+__fseek :: extern "fseek" |fp: *void, pos: s64, whence: s32| -> s32;
+__ftell :: extern "ftell" |fp: *void| -> s64;
+__fread :: extern "fread" |buf: *u8, size: u64, count: u64, fp: *void| -> s64;
+__fclose :: extern "fclose" |fp: *void|;
+
+__SEEK_SET : s32 : 0;
+__SEEK_CUR : s32 : 1;
+__SEEK_END : s32 : 2;
+
 File_Error :: enum u8 {
     FILE_OK;
+    FILE_NO_MEMORY;
     FILE_NOT_FOUND;
     FILE_NO_PERMISSION;
     FILE_UNKNOWN_ERROR;
@@ -11,5 +22,58 @@ File_Read_Result :: struct {
 }
 
 read_file :: |path: []u8| -> File_Read_Result {
-    
+    text_slice: []u8;
+
+    fp := __fopen(path.data, "r".data);
+
+    // TODO: Check errno
+    if fp == nil {
+        return File_Read_Result.{
+            error = FILE_UNKNOWN_ERROR,
+            text = text_slice
+        };
+    }
+
+    defer __fclose(fp);
+
+    __fseek(fp, 0, __SEEK_END);
+    size := __ftell(fp) as u64;
+    __fseek(fp, 0, __SEEK_SET);
+
+    text := alloc(size + 1) as *u8;
+
+    if text == nil {
+        return File_Read_Result.{
+            error = FILE_NO_MEMORY,
+            text = text_slice
+        };
+    }
+
+    text[size] = 0;
+
+    result := __fread(text as *u8, size, 1, fp);
+
+    if result < 0 {
+        free(text as *void);
+        return File_Read_Result.{
+            error = FILE_UNKNOWN_ERROR,
+            text = text_slice
+        };
+    }
+
+    text_slice.data = text as *u8;
+    text_slice.len = size;
+
+    return File_Read_Result.{
+        FILE_OK,
+        text_slice
+    };
+}
+
+file_free :: |file: *File_Read_Result| {
+    if file != nil {
+        if file.*.text.data != nil {
+            free(file.*.text.data as *void);
+        }
+    }
 }

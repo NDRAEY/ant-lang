@@ -51,7 +51,7 @@ void println(char* text) {
 }
 
 void eprint(char* text) {
-    eprint(text);
+    fprintf(stderr, "%s", text);
 }
 
 void eprintln(char* text) {
@@ -59,11 +59,11 @@ void eprintln(char* text) {
     eprint("\n");
 }
 
-void* alloc(uint64_t size) {
+void* _alloc(uint64_t size) {
     return malloc(size);
 }
 
-void free(void* ptr) {
+void _free(void* ptr) {
     return free(ptr);
 }
 
