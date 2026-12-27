@@ -771,7 +771,11 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
                 value.into_struct_value().into()
             }
-            _ => unreachable!(),
+            (BasicValueEnum::IntValue(value), BasicTypeEnum::PointerType(to_ty)) => self
+                .builder
+                .build_int_to_ptr(value, to_ty, "int_to_ptr")?
+                .into(),
+            _ => unreachable!("bug: Casting value {:?} to type {:?} is not supported, but not handled by tychecker", value, to_ty_lowered),
         })
     }
 

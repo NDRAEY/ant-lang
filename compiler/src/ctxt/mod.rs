@@ -242,9 +242,9 @@ impl CompileCtxt {
                     "{}.{}",
                     codegen_results.module.get_name().to_string_lossy(),
                     match emit.kind {
-                        emit::EmitKind::Asm => ".s",
-                        emit::EmitKind::Obj => ".o",
-                        emit::EmitKind::IR => ".ll",
+                        emit::EmitKind::Asm => "s",
+                        emit::EmitKind::Obj => "o",
+                        emit::EmitKind::IR => "ll",
                     }
                 ))
             });

@@ -839,7 +839,7 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
                 if from_ty.is_float() {
                     to_ty.is_num()
                 } else {
-                    to_ty.is_num() | to_ty.is_bool()
+                    to_ty.is_num() | to_ty.is_bool() | to_ty.is_ptr()
                 }
             } else if from_ty.is_ptr() {
                 if self.type_table.get_type(from_ty.inner_ty()).is_array() {
