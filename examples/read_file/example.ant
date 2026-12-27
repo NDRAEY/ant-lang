@@ -1,0 +1,12 @@
+main :: || {
+    contents := read_file("alloc.ant");
+
+    if contents.error != FILE_OK {
+        eprintln("Error!");
+        return;
+    }
+    
+    defer file_free(&contents);
+
+    println(contents.text);
+}
