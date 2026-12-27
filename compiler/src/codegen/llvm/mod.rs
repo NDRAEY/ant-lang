@@ -1,10 +1,9 @@
 pub mod abi;
 pub mod errors;
-
-use std::str::FromStr;
+pub mod target;
 
 use crate::{
-    codegen::llvm::errors::CodegenError,
+    codegen::llvm::{errors::CodegenError, target::Target},
     parse::ast::{AssignOp, BinOp, FieldAccess, Lit, UnOp},
     resolve::symbol::SymbolId,
     tycheck::{
@@ -31,7 +30,6 @@ use inkwell::{
     values::{BasicMetadataValueEnum, BasicValueEnum, FunctionValue, PointerValue, ValueKind},
 };
 use nohash_hasher::BuildNoHashHasher;
-use target_lexicon::{Architecture, Triple};
 use thin_vec::ThinVec;
 
 pub type CodegenResult<T> = Result<T, CodegenError>;
@@ -778,7 +776,10 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 .builder
                 .build_int_to_ptr(value, to_ty, "int_to_ptr")?
                 .into(),
-            _ => unreachable!("bug: Casting value {:?} to type {:?} is not supported, but not handled by tychecker", value, to_ty_lowered),
+            _ => unreachable!(
+                "bug: Casting value {:?} to type {:?} is not supported, but not handled by tychecker",
+                value, to_ty_lowered
+            ),
         })
     }
 
@@ -1716,16 +1717,10 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
     ) -> CodegenResult<()> {
         let param_tys = params.iter().map(|p| p.ty).collect::<Vec<_>>();
 
-        let function = match Triple::from_str(&self.target_triple.to_string()) {
-            Ok(triple) => match triple.architecture {
-                Architecture::X86_64 => {
-                    self.prepare_extern_wrapper_amd64(name, &param_tys, result)?
-                }
-                Architecture::Aarch64(_) => todo!("todo: arrch64 support"),
-                Architecture::Riscv64(_) => todo!("todo: riscv support"),
-                arch => panic!("unsupported externals architecture `{arch}`"),
-            },
-            Err(_) => panic!("bug: unsupported target"),
+        let function = match self.target() {
+            Target::X86_64 => self.prepare_extern_wrapper_amd64(name, &param_tys, result)?,
+            Target::Aarch64 => todo!("todo: support externs for `aarch64`"),
+            Target::Unknown(arch) => panic!("unsupported architecture `{arch}` for externs"),
         };
         self.sym_to_llvm.insert(sym, SymbolValue::Func(function));
 

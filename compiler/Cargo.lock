@@ -100,7 +100,6 @@ dependencies = [
  "rayon",
  "shlex",
  "smallvec",
- "target-lexicon",
  "thin-vec",
  "thiserror",
 ]
@@ -833,12 +832,6 @@ dependencies = [
  "quote",
  "syn 3.0.10",
 ]
-
-[[package]]
-name = "target-lexicon"
-version = "0.13.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8c447be3a2abfa84b2d91680c56600bd6b2873866de27b36ec911be705e291da"
 
 [[package]]
 name = "terminal_size"
