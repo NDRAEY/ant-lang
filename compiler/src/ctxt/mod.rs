@@ -44,6 +44,7 @@ pub struct CompileInput {
     pub emits: Vec<emit::Emit>,
     pub target: Option<String>,
     pub dbg_opts: DebugOptions,
+    pub output_path: Option<PathBuf>,
 }
 
 /// Defines single compilation context that lives
@@ -205,7 +206,7 @@ impl CompileCtxt {
             codegen_results.machine,
         );
 
-        Ok(linkage.link(&self.input.linker_flags)?)
+        Ok(linkage.link(&self.input.linker_flags, self.input.output_path.as_deref())?)
     }
 
     fn emit_object<'llvm>(
