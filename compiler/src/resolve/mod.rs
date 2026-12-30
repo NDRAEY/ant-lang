@@ -632,7 +632,9 @@ impl<'a> Resolver<'a> {
             members: members
                 .into_iter()
                 .map(|m| {
-                    let sym = self.insert_symbol(m.span, &m.name, SymbolKind::Const)?;
+                    let sym = self
+                        .lookup_symbol(m.span, &m.name)
+                        .expect("bug: no symbol for registered enum member");
                     Ok(hir::EnumMember {
                         span: m.span,
                         sym,
@@ -802,7 +804,19 @@ impl<'a> Resolver<'a> {
         Ok(symbols)
     }
 
+    fn declare_enum_members(&mut self, members: &[ast::EnumMember]) -> ResolveResult<()> {
+        for member in members {
+            self.insert_symbol(member.span, &member.name, SymbolKind::Const)?;
+        }
+
+        Ok(())
+    }
+
     fn declare_constant(&mut self, span: Span, decl: &ast::ConstDecl) -> ResolveResult<SymbolId> {
+        if let ast::ConstValue::Enum { members, .. } = &decl.value {
+            self.declare_enum_members(&members)?;
+        }
+
         self.insert_symbol(span, &decl.name, SymbolKind::Const)
     }
 
