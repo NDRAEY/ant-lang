@@ -1,1 +1,1 @@
-exit :: extern |status: u8|;
+exit :: extern "exit" |status: u8|;
