@@ -1,0 +1,12 @@
+main :: || {
+    result := rename_file("./test", "./test2");
+
+    if result.error != FILE_OK {
+        eprintln("Error!");
+        print_u8(result.error as u8);
+        println("");
+        return;
+    }
+
+    println("Ok!");
+}

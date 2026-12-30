@@ -1,0 +1,12 @@
+main :: || {
+    result := remove_file("./test");
+
+    if result.error != FILE_OK {
+        eprintln("Error!");
+        print_u8(result.error as u8);
+        println("");
+        return;
+    }
+
+    println("Ok!");
+}

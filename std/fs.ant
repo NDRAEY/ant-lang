@@ -1,10 +1,12 @@
-__fopen :: extern "fopen" |name: *u8, mode: *u8| -> *void;
+__fopen :: extern "fopen" |path: *u8, mode: *u8| -> *void;
 __fseek :: extern "fseek" |fp: *void, pos: s64, whence: s32| -> s32;
 __ftell :: extern "ftell" |fp: *void| -> s64;
 __fread :: extern "fread" |buf: *u8, size: u64, count: u64, fp: *void| -> s64;
 __fwrite :: extern "fwrite" |data: *u8, size: u64, n: u64, fp: *void| -> s64;
 __fclose :: extern "fclose" |fp: *void|;
 __ferror :: extern "_ferror" || -> File_Error;
+__fremove :: extern "remove" |path: *u8| -> s64;
+__frename :: extern "rename" |from: *u8, to: *u8| -> s64;
 
 __SEEK_SET : s32 : 0;
 __SEEK_CUR : s32 : 1;
@@ -104,5 +106,41 @@ write_file :: |path: []u8, data: []u8| -> File_Write_Result {
 
     return File_Write_Result.{
         FILE_OK,
+    };
+}
+
+File_Remove_Result :: struct {
+    error: File_Error;
+}
+
+remove_file :: |path: []u8| -> File_Remove_Result {
+    result := __fremove(path.data);
+
+    if result < 0 {
+        return File_Remove_Result.{
+            error = __ferror()
+        };
+    }
+
+    return File_Remove_Result.{
+        FILE_OK
+    };
+}
+
+File_Rename_Result :: struct {
+    error: File_Error;
+}
+
+rename_file :: |from: []u8, to: []u8| -> File_Rename_Result {
+    result := __frename(from.data, to.data);
+
+    if result < 0 {
+        return File_Rename_Result.{
+            error = __ferror()
+        };
+    }
+
+    return File_Rename_Result.{
+        FILE_OK
     };
 }
