@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 void flush() {
     fflush(stdout);
@@ -69,4 +70,8 @@ void _free(void* ptr) {
 
 void* _realloc(void* ptr, uint64_t size) {
     return realloc(ptr, size);
+}
+
+void _memcpy(void* dest, void* src, uint64_t n) {
+    memcpy(dest, src, n);
 }

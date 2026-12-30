@@ -1,0 +1,10 @@
+main :: || {
+    vec := vec_new();
+
+    a := 123;
+    vec_push(&vec, &a as *void);
+
+    a := vec_get(&vec, 0);
+    print_s32((a as *s32).*);
+    println("");
+}

@@ -1,0 +1,38 @@
+Vec :: struct {
+    len: u64;
+    cap: u64;
+
+    pointee: **void;
+}
+
+vec_new :: || -> Vec {
+    ptr := alloc(size_of(*void) * 4) as **void;
+
+    return Vec.{
+        len = 0,
+        cap = 4,
+        pointee = ptr,
+    };
+}
+
+vec_push :: |vec: *Vec, value: *void| {
+    if vec.*.len + 1 >= vec.*.cap {
+        vec.*.cap *= 2;
+
+        ptr := vec.*.pointee as *void;
+        new_ptr := realloc(ptr, size_of(*void) * vec.*.cap) as **void;
+
+        vec.*.pointee = new_ptr;
+    }
+
+    vec.*.pointee[vec.*.len] = value;
+    vec.*.len += 1;
+}
+
+vec_get :: |vec: *Vec, idx: u64| -> *void {
+    if idx < vec.*.len {
+        return vec.*.pointee[idx];
+    } else {
+        return nil;
+    }
+}
