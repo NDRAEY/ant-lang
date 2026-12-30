@@ -438,7 +438,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             BinOp::Sub => self.builder.build_int_sub(lhs, rhs, "sub"),
             BinOp::Mul => self.builder.build_int_mul(lhs, rhs, "mul"),
             BinOp::Div => {
-                if self.types.get_type(ty).is_signed() {
+                if self.is_signed_with_enum_repr_check(self.types.get_type(ty)) {
                     self.builder.build_int_signed_div(lhs, rhs, "signed_div")
                 } else {
                     self.builder
@@ -446,7 +446,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 }
             }
             BinOp::Rem => {
-                if self.types.get_type(ty).is_signed() {
+                if self.is_signed_with_enum_repr_check(self.types.get_type(ty)) {
                     self.builder.build_int_signed_rem(lhs, rhs, "signed_div")
                 } else {
                     self.builder
@@ -460,7 +460,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
             BinOp::Or => self.builder.build_or(lhs, rhs, "or"),
             BinOp::Shl => self.builder.build_left_shift(lhs, rhs, "shl"),
             BinOp::Shr => {
-                if self.types.get_type(ty).is_signed() {
+                if self.is_signed_with_enum_repr_check(self.types.get_type(ty)) {
                     self.builder.build_right_shift(lhs, rhs, true, "shr")
                 } else {
                     self.builder.build_right_shift(lhs, rhs, false, "shr")
@@ -473,7 +473,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 .builder
                 .build_int_compare(inkwell::IntPredicate::NE, lhs, rhs, "eq"),
             BinOp::Lt => {
-                if self.types.get_type(ty).is_signed() {
+                if self.is_signed_with_enum_repr_check(self.types.get_type(ty)) {
                     self.builder
                         .build_int_compare(inkwell::IntPredicate::SLT, lhs, rhs, "slt")
                 } else {
@@ -482,7 +482,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 }
             }
             BinOp::Le => {
-                if self.types.get_type(ty).is_signed() {
+                if self.is_signed_with_enum_repr_check(self.types.get_type(ty)) {
                     self.builder
                         .build_int_compare(inkwell::IntPredicate::SLE, lhs, rhs, "sle")
                 } else {
@@ -491,7 +491,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 }
             }
             BinOp::Gt => {
-                if self.types.get_type(ty).is_signed() {
+                if self.is_signed_with_enum_repr_check(self.types.get_type(ty)) {
                     self.builder
                         .build_int_compare(inkwell::IntPredicate::SGT, lhs, rhs, "sgt")
                 } else {
@@ -500,7 +500,7 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                 }
             }
             BinOp::Ge => {
-                if self.types.get_type(ty).is_signed() {
+                if self.is_signed_with_enum_repr_check(self.types.get_type(ty)) {
                     self.builder
                         .build_int_compare(inkwell::IntPredicate::SGE, lhs, rhs, "sge")
                 } else {
@@ -677,22 +677,31 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
         }
     }
 
+    fn is_signed_with_enum_repr_check(&self, from_ty: &Type) -> bool {
+        match from_ty {
+            Type::Enum(enum_id) => {
+                let repr = self.types.get_enum(*enum_id).repr;
+                self.types.get_type(repr).is_signed()
+            }
+            other => other.is_signed(),
+        }
+    }
+
     fn lower_cast_expr(
         &mut self,
         value: Box<Expr>,
         ty: TypeId,
     ) -> CodegenResult<BasicValueEnum<'llvm>> {
         let from_ty = self.types.get_type(value.ty);
+        let to_ty = self.types.get_type(ty);
+        let to_ty_lowered = self.lower_type(ty);
 
-        let is_value_ty_signed = from_ty.is_signed();
-        let is_target_ty_signed = self.types.get_type(ty).is_signed();
+        let is_value_ty_signed = self.is_signed_with_enum_repr_check(from_ty);
+        let is_target_ty_signed = self.is_signed_with_enum_repr_check(to_ty);
 
         let value = self
             .lower_expr(*value)?
             .expect("bug: no value for lhs in cast expr");
-
-        let to_ty = self.types.get_type(ty);
-        let to_ty_lowered = self.lower_type(ty);
 
         Ok(match (value, to_ty_lowered) {
             (BasicValueEnum::IntValue(value), BasicTypeEnum::IntType(to_ty)) => self
