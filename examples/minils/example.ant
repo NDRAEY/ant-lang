@@ -18,6 +18,6 @@ main :: || {
             break;
         }
 
-        println(entry.ent.d_name);
+        println(entry.entry.d_name);
     }
 }
