@@ -41,6 +41,15 @@ void print_s64(int64_t num) {
     printf("%ld", num);
 }
 
+
+void print_f32(float num) {
+    printf("%f", num);
+}
+
+void print_f64(double num) {
+    printf("%f", num);
+}
+
 void print_char(char ch) {
     putchar(ch);
 }
