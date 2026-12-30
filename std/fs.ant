@@ -8,6 +8,10 @@ __ferror :: extern "_ferror" || -> File_Error;
 __fremove :: extern "remove" |path: *u8| -> s64;
 __frename :: extern "rename" |from: *u8, to: *u8| -> s64;
 
+__opendir :: extern "opendir" |path: *u8| -> *void;
+__readdir :: extern "readdir" |dir: *void| -> *Directory_Entry;
+__closedir :: extern "closedir" |dir: *void|;
+
 __SEEK_SET : s32 : 0;
 __SEEK_CUR : s32 : 1;
 __SEEK_END : s32 : 2;
@@ -143,4 +147,62 @@ rename_file :: |from: []u8, to: []u8| -> File_Rename_Result {
     return File_Rename_Result.{
         FILE_OK
     };
+}
+
+Directory_Error :: enum {
+    DIR_OK;
+    DIR_UNKNOWN;
+} 
+
+Directory_Result :: struct {
+    error: Directory_Error;
+    raw_dir: *void;
+}
+
+Directory_Entry :: struct {
+    d_ino: u64;
+    d_off: u64;
+    d_reclen: u16;
+    d_type: u8;
+    d_name: [256]u8;
+}
+
+Directory_Entry_Result :: struct {
+    eof: bool;
+    ent: *Directory_Entry;
+}
+
+
+dir_open :: |path: []u8| -> Directory_Result {
+    dir := __opendir(path.data);
+
+    if dir == nil {
+        return Directory_Result.{
+            error = DIR_UNKNOWN
+        };
+    }
+
+    return Directory_Result.{
+        error = DIR_OK,
+        raw_dir = dir
+    };
+}
+
+dir_read :: |dir: *void| -> Directory_Entry_Result {
+    ent := __readdir(dir);
+
+    if ent == nil {
+        return Directory_Entry_Result.{
+            eof = true
+        };
+    }
+
+    return Directory_Entry_Result.{
+        eof = false,
+        ent = ent
+    };
+}
+
+dir_close :: |dir: *void| {
+    __closedir(dir);
 }

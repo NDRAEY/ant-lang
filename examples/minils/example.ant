@@ -1,0 +1,28 @@
+// Mini-ls - simple directory listing program
+
+main :: || {
+    dir := dir_open(".");
+
+    if dir.error != DIR_OK {
+        eprintln("Error!");
+
+        return;
+    }
+
+    defer dir_close(dir.raw_dir);
+
+    while true {
+        entry := dir_read(dir.raw_dir);
+
+        if entry.eof {
+            break;
+        }
+
+        tmp : []u8;
+
+        tmp.data = &entry.ent.*.d_name as *u8;
+        tmp.len = 256;
+
+        println(tmp);
+    }
+}
