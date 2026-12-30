@@ -149,7 +149,7 @@ grid : [3][3]s32;   // array of 3 arrays of 3 s32
  
 ```
 nums : [4]s32 = .[1, 2, 3, 4];
-view : []s32  = nums as []s32;
+view : []s32  = &nums as []s32;
 count := view.len;              // 4
 ```
  
@@ -612,9 +612,9 @@ sum :: |values: []s32| -> s32 {
 }
  
 nums : [3]s32 = .[4, 5, 6];
-result := sum(nums as []s32);   // 15
+result := sum(&nums as []s32);   // 15
  
-view : []s32 = nums as []s32;
+view : []s32 = &nums as []s32;
 view[0] = 40;                   // nums[0] is now 40
 ```
  
