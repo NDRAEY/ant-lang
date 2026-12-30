@@ -2,9 +2,13 @@ main :: || {
     vec := vec_new();
 
     a := 123;
-    vec_push(&vec, &a as *void);
+    ptr := &a as *void;
 
-    a := vec_get(&vec, 0);
-    print_s32((a as *s32).*);
+    vec_push(&vec, ptr);
+
+    ptr := vec_get(&vec, 0);
+    a := (a as *s32).*;
+
+    print_s32(a);
     println("");
 }

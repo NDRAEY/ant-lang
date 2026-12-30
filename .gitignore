@@ -1,4 +1,6 @@
 /compiler/target/
+/compiler/test
+
 /flamegraph.svg
 /perf.data
 /perf.data.old
@@ -7,5 +9,7 @@
 /examples/**/*.s
 /examples/**/*.ll
 /examples/**/*.o
+/examples/**/*example
+/examples/**/*test
 
 **/target/
