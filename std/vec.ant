@@ -77,7 +77,7 @@ vec_contains :: |vec: *Vec, element: *void| -> bool {
         return false;
     }
 
-    for i := 0; i < vec.*.len; i += 1 {
+    for i: u64 = 0; i < vec.*.len; i += 1 {
         if vec.*.pointee[i] == element {
             return true;
         }

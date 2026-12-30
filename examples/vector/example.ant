@@ -7,7 +7,7 @@ main :: || {
     vec_push(&vec, ptr);
 
     ptr := vec_get(&vec, 0);
-    a := (a as *s32).*;
+    a := (ptr as *s32).*;
 
     print_s32(a);
     println("");
