@@ -30,6 +30,7 @@ use inkwell::{
 };
 use nohash_hasher::BuildNoHashHasher;
 use std::{
+    borrow::Cow,
     fs::{self},
     path::{Path, PathBuf},
     time::Instant,
@@ -177,9 +178,20 @@ impl CompileCtxt {
             .unwrap();
         let target_data = target_machine.get_target_data();
 
+        let module_name = self
+            .input
+            .files
+            .first()
+            .map(|file| {
+                file.file_name()
+                    .expect("bug: no file name")
+                    .to_string_lossy()
+            })
+            .unwrap_or(Cow::Borrowed("main"));
+
         let code_generator = CodeGenerator::new(
             ctxt,
-            "test",
+            &module_name,
             &typecheck_results.types_table,
             target_data,
             target_triple,
