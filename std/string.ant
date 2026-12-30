@@ -86,3 +86,22 @@ char_to_str :: |char: u8| -> []u8 {
 
     return cstr_to_str(str);
 }
+
+slice_of :: |str: []u8, from: u64, to: u64| -> []u8 {
+    if from > to || to > str.len {
+        empty_buf: []u8;
+        return empty_buf;
+    }
+
+    diff := to - from;
+
+    buf: []u8;
+    buf.len = diff;
+    buf.data = alloc(size_of(u8) * diff) as *u8;
+
+    for i: u64 = 0; i < diff; i += 1 {
+        buf[i] = str[from + i];
+    }
+
+    return buf;
+}

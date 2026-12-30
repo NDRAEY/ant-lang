@@ -11,4 +11,5 @@ main :: || {
     println(concat("f32: ", f32_to_str(123.0)));
     println(concat("f64: ", f64_to_str(123.0)));
     println(concat("char: ", char_to_str('$')));
+    println(concat("hello, ", slice_of("hello, world", 7, 13)));
 }
