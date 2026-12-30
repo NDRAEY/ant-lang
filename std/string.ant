@@ -1,0 +1,80 @@
+__strcat :: extern "strcat" |dest: *u8, src: *u8|;
+__strlen :: extern "strlen" |data: *u8| -> u64;
+
+__s8_to_str :: extern "s8_to_str" |num: s8| -> *u8;
+__s16_to_str :: extern "s16_to_str" |num: s16| -> *u8;
+__s32_to_str :: extern "s32_to_str" |num: s32| -> *u8;
+__s64_to_str :: extern "s64_to_str" |num: s64| -> *u8;
+__u8_to_str :: extern "u8_to_str" |num: u8| -> *u8;
+__u16_to_str :: extern "u16_to_str" |num: u16| -> *u8;
+__u32_to_str :: extern "u32_to_str" |num: u32| -> *u8;
+__u64_to_str :: extern "u64_to_str" |num: u64| -> *u8;
+
+__f32_to_str :: extern "f32_to_str" |num: f32| -> *u8;
+__f64_to_str :: extern "f64_to_str" |num: f64| -> *u8;
+
+concat :: |a: []u8, b: []u8| -> []u8 {
+    dest := alloc(size_of(u8) * (a.len + b.len)) as *u8;
+
+    __strcat(dest, a.data);
+    __strcat(dest, b.data);
+
+    text: []u8;
+
+    text.len = a.len + b.len;
+    text.data = dest;
+
+    return text;
+}
+
+cstr_to_str :: |data: *u8| -> []u8 {
+    buf: []u8;
+    buf.len = __strlen(data);
+    buf.data = data;
+
+    return buf;
+}
+
+str_to_cstr :: |data: []u8| -> *u8 {
+    return data.data;
+}
+
+s8_to_str :: |num: s8| -> []u8 {
+    return cstr_to_str(__s8_to_str(num));
+}
+
+s16_to_str :: |num: s16| -> []u8 {
+    return cstr_to_str(__s16_to_str(num));
+}
+
+s32_to_str :: |num: s32| -> []u8 {
+    return cstr_to_str(__s32_to_str(num));
+}
+
+s64_to_str :: |num: s64| -> []u8 {
+    return cstr_to_str(__s64_to_str(num));
+}
+
+u8_to_str :: |num: u8| -> []u8 {
+    return cstr_to_str(__u8_to_str(num));
+}
+
+u16_to_str :: |num: u16| -> []u8 {
+    return cstr_to_str(__u16_to_str(num));
+}
+
+u32_to_str :: |num: u32| -> []u8 {
+    return cstr_to_str(__u32_to_str(num));
+}
+
+u64_to_str :: |num: u64| -> []u8 {
+    return cstr_to_str(__u64_to_str(num));
+}
+
+f32_to_str :: |num: f32| -> []u8 {
+    return cstr_to_str(__f32_to_str(num));
+}
+
+f64_to_str :: |num: f64| -> []u8 {
+    return cstr_to_str(__f64_to_str(num));
+}

@@ -1,0 +1,15 @@
+main :: || {
+    println(concat("Hello, ", "Sailor!"));
+    println(concat("s8: ", s8_to_str(123)));
+    println(concat("s16: ", s16_to_str(123)));
+    println(concat("s32: ", s32_to_str(123)));
+    println(concat("s64: ", s64_to_str(123)));
+    println(concat("u8: ", u8_to_str(123)));
+    println(concat("u16: ", u16_to_str(123)));
+    println(concat("u32: ", u32_to_str(123)));
+    println(concat("u64: ", u64_to_str(123)));
+    println(concat("f32: ", f32_to_str(123.0)));
+    println(concat("f64: ", f64_to_str(123.0)));
+    println(concat("s8: ", s8_to_str(123)));
+    println(concat("s8: ", s8_to_str(123)));
+}

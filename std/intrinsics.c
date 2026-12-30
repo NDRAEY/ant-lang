@@ -71,6 +71,116 @@ void eprintln(char* text) {
     eprint("\n");
 }
 
+char* s8_to_str(int8_t num) {
+    int len = snprintf(NULL, 0, "%d", num);
+    if (len < 0) return NULL;
+
+    char *buf = malloc(len + 1); // +1 for `\0`
+    if (!buf) return NULL;
+
+    snprintf(buf, (size_t)len + 1, "%d", num);
+    return buf;
+}
+
+char* s16_to_str(int16_t num) {
+    int len = snprintf(NULL, 0, "%d", num);
+    if (len < 0) return NULL;
+
+    char *buf = malloc(len + 1); // +1 for `\0`
+    if (!buf) return NULL;
+
+    snprintf(buf, (size_t)len + 1, "%d", num);
+    return buf;
+}
+
+char* s32_to_str(int32_t num) {
+    int len = snprintf(NULL, 0, "%d", num);
+    if (len < 0) return NULL;
+
+    char *buf = malloc(len + 1); // +1 for `\0`
+    if (!buf) return NULL;
+
+    snprintf(buf, (size_t)len + 1, "%d", num);
+    return buf;
+}
+
+char* s64_to_str(int64_t num) {
+    int len = snprintf(NULL, 0, "%ld", num);
+    if (len < 0) return NULL;
+
+    char *buf = malloc(len + 1); // +1 for `\0`
+    if (!buf) return NULL;
+
+    snprintf(buf, (size_t)len + 1, "%ld", num);
+    return buf;
+}
+
+char* u8_to_str(uint8_t num) {
+    int len = snprintf(NULL, 0, "%d", num);
+    if (len < 0) return NULL;
+
+    char *buf = malloc(len + 1); // +1 for `\0`
+    if (!buf) return NULL;
+
+    snprintf(buf, (size_t)len + 1, "%d", num);
+    return buf;
+}
+
+char* u16_to_str(uint16_t num) {
+    int len = snprintf(NULL, 0, "%d", num);
+    if (len < 0) return NULL;
+
+    char *buf = malloc(len + 1); // +1 for `\0`
+    if (!buf) return NULL;
+
+    snprintf(buf, (size_t)len + 1, "%d", num);
+    return buf;
+}
+
+char* u32_to_str(uint32_t num) {
+    int len = snprintf(NULL, 0, "%d", num);
+    if (len < 0) return NULL;
+
+    char *buf = malloc(len + 1); // +1 for `\0`
+    if (!buf) return NULL;
+
+    snprintf(buf, (size_t)len + 1, "%d", num);
+    return buf;
+}
+
+char* u64_to_str(uint64_t num) {
+    int len = snprintf(NULL, 0, "%ld", num);
+    if (len < 0) return NULL;
+
+    char *buf = malloc(len + 1); // +1 for `\0`
+    if (!buf) return NULL;
+
+    snprintf(buf, (size_t)len + 1, "%ld", num);
+    return buf;
+}
+
+char* f32_to_str(float num) {
+    int len = snprintf(NULL, 0, "%f", num);
+    if (len < 0) return NULL;
+
+    char *buf = malloc(len + 1); // +1 for `\0`
+    if (!buf) return NULL;
+
+    snprintf(buf, (size_t)len + 1, "%f", num);
+    return buf;
+}
+
+char* f64_to_str(double num) {
+    int len = snprintf(NULL, 0, "%f", num);
+    if (len < 0) return NULL;
+
+    char *buf = malloc(len + 1); // +1 for `\0`
+    if (!buf) return NULL;
+
+    snprintf(buf, (size_t)len + 1, "%f", num);
+    return buf;
+}
+
 void* _alloc(uint64_t size) {
     return malloc(size);
 }
