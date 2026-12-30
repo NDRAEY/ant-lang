@@ -183,7 +183,7 @@ impl CompileCtxt {
             .files
             .first()
             .map(|file| {
-                file.file_name()
+                file.file_stem()
                     .expect("bug: no file name")
                     .to_string_lossy()
             })
