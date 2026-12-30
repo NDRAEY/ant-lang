@@ -151,7 +151,6 @@ rename_file :: |from: []u8, to: []u8| -> File_Rename_Result {
 
 Directory_Error :: enum {
     DIR_OK;
-    DIR_EOF;
     DIR_UNKNOWN;
 } 
 
@@ -176,7 +175,7 @@ Directory_Entry :: struct {
 
 
 Directory_Entry_Result :: struct {
-    error: Direcotry_Error;
+    eof: bool;
     entry: Directory_Entry;
 }
 
@@ -201,7 +200,7 @@ dir_read :: |dir: *void| -> Directory_Entry_Result {
 
     if raw_ent == nil {
         return Directory_Entry_Result.{
-            error = DIR_EOF
+            eof = true
         };
     }
 
@@ -217,7 +216,7 @@ dir_read :: |dir: *void| -> Directory_Entry_Result {
     };
 
     return Directory_Entry_Result.{
-        error = DIR_OK,
+        eof = false,
         entry = entry
     };
 }
