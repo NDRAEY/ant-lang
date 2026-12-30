@@ -178,16 +178,22 @@ impl CompileCtxt {
             .unwrap();
         let target_data = target_machine.get_target_data();
 
-        let module_name = self
-            .input
-            .files
-            .first()
-            .map(|file| {
-                file.file_stem()
-                    .expect("bug: no file name")
-                    .to_string_lossy()
-            })
-            .unwrap_or(Cow::Borrowed("main"));
+        let module_name = match &self.input.output_path {
+            Some(output_path) => output_path
+                .file_stem()
+                .expect("bug: no file name")
+                .to_string_lossy(),
+            None => self
+                .input
+                .files
+                .first()
+                .map(|file| {
+                    file.file_stem()
+                        .expect("bug: no file name")
+                        .to_string_lossy()
+                })
+                .unwrap_or(Cow::Borrowed("main")),
+        };
 
         let code_generator = CodeGenerator::new(
             ctxt,
