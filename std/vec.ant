@@ -15,24 +15,81 @@ vec_new :: || -> Vec {
     };
 }
 
-vec_push :: |vec: *Vec, value: *void| {
-    if vec.*.len + 1 >= vec.*.cap {
+vec_push :: |vec: *Vec, value: *void| -> bool {
+    if vec.*.cap == 0 || vec.*.pointee == nil {
+        return false;
+    }
+
+    if vec.*.len >= vec.*.cap {
         vec.*.cap *= 2;
 
         ptr := vec.*.pointee as *void;
         new_ptr := realloc(ptr, size_of(*void) * vec.*.cap) as **void;
+
+        if new_ptr == nil {
+            vec.*.cap /= 2;
+            return false;
+        }
 
         vec.*.pointee = new_ptr;
     }
 
     vec.*.pointee[vec.*.len] = value;
     vec.*.len += 1;
+
+    return true;
+}
+
+vec_remove :: |vec: *Vec, idx: u64| -> *void {
+    if vec.*.cap == 0 || vec.*.pointee == nil {
+        return nil;
+    }
+
+    if idx < vec.*.len {
+        value := vec.*.pointee[idx];
+
+        for elem := idx + 1; elem < vec.*.len; elem += 1 {
+            vec.*.pointee[elem - 1] = vec.*.pointee[elem];
+        }
+
+        vec.*.len -= 1;
+
+        return value;
+    } else {
+        return nil;
+    }
 }
 
 vec_get :: |vec: *Vec, idx: u64| -> *void {
+    if vec.*.cap == 0 || vec.*.pointee == nil {
+        return nil;
+    }
+
     if idx < vec.*.len {
         return vec.*.pointee[idx];
     } else {
         return nil;
     }
+}
+
+vec_contains :: |vec: *Vec, element: *void| -> bool {
+    if vec.*.cap == 0 || vec.*.pointee == nil {
+        return false;
+    }
+
+    for i := 0; i < vec.*.len; i += 1 {
+        if vec.*.pointee[i] == element {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+vec_free :: |vec: *Vec| {
+    free(vec.*.pointee as *void);
+
+    vec.*.pointee = nil;
+    vec.*.len = 0;
+    vec.*.cap = 0;
 }
