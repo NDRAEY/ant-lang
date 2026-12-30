@@ -1,0 +1,12 @@
+main :: || {
+    result := write_file("./test", "Hello, world!");
+
+    if result.error != FILE_OK {
+        eprintln("Error: ");
+        print_u8(result.error as u8);
+        println("");
+        return;
+    }
+
+    println("Ok!");
+}

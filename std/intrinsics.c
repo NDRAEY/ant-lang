@@ -1,7 +1,9 @@
+#include <asm-generic/errno-base.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 
 void flush() {
     fflush(stdout);
@@ -74,4 +76,25 @@ void* _realloc(void* ptr, uint64_t size) {
 
 void _memcpy(void* dest, void* src, uint64_t n) {
     memcpy(dest, src, n);
+}
+
+typedef enum {
+    OK,
+    NO_MEMORY,
+    NOT_FOUND,
+    NO_PERMISSION,
+    UNKNOWN_ERROR
+} File_Error;
+
+File_Error _ferror() {
+    switch (errno) {
+        case ENOENT:
+            return NOT_FOUND;
+        case ENOMEM:
+            return NO_MEMORY;
+        case EACCES:
+            return NO_PERMISSION;
+        default:
+            return UNKNOWN_ERROR;
+    }
 }

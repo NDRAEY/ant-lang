@@ -1,0 +1,14 @@
+main :: || {
+    contents := read_file("./test");
+
+    if contents.error != FILE_OK {
+        eprintln("Error!");
+        print_u8(contents.error as u8);
+        println("");
+        return;
+    }
+
+    defer file_free_read_result(&contents);
+
+    println(contents.text);
+}
