@@ -286,17 +286,27 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
 
     fn lower_lit(&mut self, ty: TypeId, lit: Lit) -> BasicValueEnum<'llvm> {
         match lit {
-            Lit::Int(token) => self
-                .lower_type(ty)
-                .into_int_type()
-                .const_int(
-                    token
-                        .lexeme
-                        .parse()
-                        .expect("bug: invalid int during codegen"),
-                    false,
-                )
-                .into(),
+            Lit::Int(token) => {
+                let number_raw = token.lexeme;
+
+                let number = {
+                    if number_raw.starts_with("0x") {
+                        // number[2..].parse()
+                        u64::from_str_radix(&number_raw[2..], 16)
+                    } else if number_raw.starts_with("0b") {
+                        u64::from_str_radix(&number_raw[2..], 2)
+                    } else if number_raw.starts_with("0o") {
+                        u64::from_str_radix(&number_raw[2..], 8)
+                    } else {
+                        todo!("bug: invalid integer value, check validity on lex/parse, not on codegen")
+                    }
+                }.expect("bug: invalid int during codegen");
+
+                self.lower_type(ty)
+                    .into_int_type()
+                    .const_int(number, false)
+                    .into()
+            }
             Lit::Float(token) => self
                 .lower_type(ty)
                 .into_float_type()

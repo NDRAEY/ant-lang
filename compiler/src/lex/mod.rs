@@ -300,9 +300,37 @@ impl<'a, 'b> Lexer<'a, 'b> {
         ))
     }
 
-    fn eat_digits(&mut self, buffer: &mut String) {
+    fn eat_digits(&mut self, buffer: &mut String, radix: usize) {
         loop {
-            if self.is_digit() {
+            let is_digit = {
+                match radix {
+                    16 => {
+                        self.is_digit()
+                            || self
+                                .current
+                                .map(|x| ('a'..='f').contains(&x.to_ascii_lowercase()))
+                                .unwrap_or_default()
+                    }
+                    10 => self.is_digit(),
+                    8 => {
+                        self.is_digit()
+                            && self
+                                .current
+                                .map(|x| ('0'..='7').contains(&x))
+                                .unwrap_or_default()
+                    }
+                    2 => {
+                        self.is_digit()
+                            && self
+                                .current
+                                .map(|x| ['0', '1'].contains(&x))
+                                .unwrap_or_default()
+                    }
+                    _ => todo!("Radix {radix} passed, but not supported"),
+                }
+            };
+
+            if is_digit {
                 buffer.push(self.current.unwrap());
                 self.advance();
                 continue;
@@ -322,12 +350,44 @@ impl<'a, 'b> Lexer<'a, 'b> {
 
         let mut buffer = String::new();
 
-        self.eat_digits(&mut buffer);
+        let mut radix = 10;
+
+        if self.current.map(|x| x == '0').unwrap_or_default() {
+            match self.next {
+                Some('x') => {
+                    radix = 16;
+                    buffer.push(self.current.unwrap());
+                    buffer.push(self.next.unwrap());
+
+                    self.advance();
+                    self.advance();
+                }
+                Some('b') => {
+                    radix = 2;
+                    buffer.push(self.current.unwrap());
+                    buffer.push(self.next.unwrap());
+
+                    self.advance();
+                    self.advance();
+                }
+                Some(d) if d.is_ascii_digit() || d == 'o' => {
+                    radix = 8;
+                    buffer.push(self.current.unwrap());
+                    buffer.push(self.next.unwrap());
+
+                    self.advance();
+                    self.advance();
+                }
+                Some(_) | None => {}
+            }
+        }
+
+        self.eat_digits(&mut buffer, radix);
 
         if self.current == Some('.') && self.next != Some('.') {
             self.advance();
             buffer.push('.');
-            self.eat_digits(&mut buffer);
+            self.eat_digits(&mut buffer, radix);
         }
 
         if matches!(self.current, Some('e') | Some('E')) {
@@ -339,7 +399,7 @@ impl<'a, 'b> Lexer<'a, 'b> {
                 self.advance();
             }
 
-            self.eat_digits(&mut buffer);
+            self.eat_digits(&mut buffer, radix);
         }
 
         Token::new(
