@@ -931,11 +931,14 @@ impl<'a, 'b> Parser<'a, 'b> {
                     kind: TypeHintKind::Ptr(Box::new(ty)),
                 })
             }
-            TokenKind::Bar => {
-                let (_, params) =
+            TokenKind::Bar | TokenKind::DoubleBar => {
+                let (_, params) = if matches!(tok.kind, TokenKind::Bar) {
                     self.sep_by(TokenKind::Comma, None, Some(TokenKind::Bar), |p| {
                         p.type_hint()
-                    })?;
+                    })?
+                } else {
+                    (Span::POISONED, vec![])
+                };
 
                 let result = if self.check(TokenKind::Arrow) {
                     self.bump()?;
@@ -988,6 +991,7 @@ impl<'a, 'b> Parser<'a, 'b> {
                     TokenKind::Id,
                     TokenKind::Bang,
                     TokenKind::Star,
+                    TokenKind::DoubleBar,
                     TokenKind::Bar,
                     TokenKind::Lparen,
                     TokenKind::Lbracket,
