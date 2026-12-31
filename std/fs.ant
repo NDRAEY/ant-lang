@@ -195,6 +195,10 @@ dir_open :: |path: []u8| -> Directory_Result {
     };
 }
 
+dir_read_raw :: |dir: *void| -> Raw_Directory_Entry {
+    return (__readdir(dir) as *Raw_Directory_Entry).*;
+}
+
 dir_read :: |dir: *void| -> Directory_Entry_Result {
     raw_ent := __readdir(dir) as *Raw_Directory_Entry;
 
