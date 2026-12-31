@@ -1,4 +1,5 @@
 alloc :: extern "_alloc" |size: u64| -> *void;
 realloc :: extern "_realloc" |ptr: *void, size: u64| -> *void;
 free :: extern "_free" |ptr: *void|;
+copy :: extern "memcpy" |dest: *void, src: *void, length: u64|;
 move :: extern "memmove" |dest: *void, src: *void, size: u64|;
