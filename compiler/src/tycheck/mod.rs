@@ -596,11 +596,11 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
     fn infer_struct_named_fields(
         &mut self,
         struct_id: StructId,
-        fields_initializers: ThinVec<hir::StructFieldInit>,
+        field_initializers: ThinVec<hir::StructFieldInit>,
     ) -> TypeCheckResult<ThinVec<tir::StructFieldInit>> {
         let mut result = thin_vec![];
 
-        for field_initializer in fields_initializers {
+        for field_initializer in field_initializers {
             let field = self
                 .type_table
                 .get_struct(struct_id)
@@ -642,16 +642,20 @@ impl<'a, 'b> TypeChecker<'a, 'b> {
         &mut self,
         span: Span,
         struct_id: StructId,
-        fields_initializers: ThinVec<hir::Expr>,
+        field_initializers: ThinVec<hir::Expr>,
     ) -> TypeCheckResult<ThinVec<tir::StructFieldInit>> {
         let mut result = thin_vec![];
 
-        let fields = self.type_table.get_struct(struct_id).fields.clone();
-        if fields.len() != fields_initializers.len() {
-            return Err(self.arity_missmatch(fields.len(), fields_initializers.len(), span));
+        if field_initializers.is_empty() {
+            return Ok(result);
         }
 
-        for (field, init) in fields.into_iter().zip(fields_initializers) {
+        let fields = self.type_table.get_struct(struct_id).fields.clone();
+        if fields.len() != field_initializers.len() {
+            return Err(self.arity_missmatch(fields.len(), field_initializers.len(), span));
+        }
+
+        for (field, init) in fields.into_iter().zip(field_initializers) {
             let init_span = init.span;
 
             let expr = self.infer_expr(
