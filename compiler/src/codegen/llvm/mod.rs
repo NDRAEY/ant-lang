@@ -295,10 +295,10 @@ impl<'llvm, 'a> CodeGenerator<'llvm, 'a> {
                         u64::from_str_radix(&number_raw[2..], 16)
                     } else if number_raw.starts_with("0b") {
                         u64::from_str_radix(&number_raw[2..], 2)
-                    } else if number_raw.starts_with("0") {
+                    } else if number_raw.starts_with("0o") {
                         u64::from_str_radix(&number_raw[2..], 8)
                     } else {
-                        u64::from_str_radix(&number_raw[2..], 10)
+                        number_raw.parse::<u64>()
                     }
                 }.expect("bug: invalid int during codegen");
 

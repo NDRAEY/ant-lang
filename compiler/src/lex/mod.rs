@@ -370,7 +370,7 @@ impl<'a, 'b> Lexer<'a, 'b> {
                     self.advance();
                     self.advance();
                 }
-                Some(d) if d.is_ascii_digit() || d == 'o' => {
+                Some('o') => {
                     radix = 8;
                     buffer.push(self.current.unwrap());
                     buffer.push(self.next.unwrap());
