@@ -125,7 +125,11 @@ impl<'a, 'b> Parser<'a, 'b> {
     fn atom_expr(&mut self) -> ParseResult<Expr> {
         let tok = self.bump()?;
         match &tok.kind {
-            TokenKind::Number => Ok(if tok.lexeme.contains("e") || tok.lexeme.contains(".") {
+            TokenKind::Number => Ok(if !tok.lexeme.starts_with("0x")
+                && !tok.lexeme.starts_with("0b")
+                && !tok.lexeme.starts_with("0o")
+                && (tok.lexeme.contains(['e', 'E']) || tok.lexeme.contains('.'))
+            {
                 Expr {
                     span: tok.span,
                     kind: ExprKind::Lit(Lit::Float(tok)),
