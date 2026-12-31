@@ -14,4 +14,8 @@ main :: || {
     println(concat_strings("hello, ", slice_string("hello, world", 7, 12)));
     print_u8(compare_strings("Hello, world!", "Hello, world!"));
     println("");
+    print_s64(str_to_s64("123"));
+    println("");
+    print_f64(str_to_f64("123.4"));
+    println("");
 }

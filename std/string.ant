@@ -2,6 +2,9 @@ __strcat :: extern "strcat" |dest: *u8, src: *u8|;
 __strlen :: extern "strlen" |data: *u8| -> u64;
 __strcmp :: extern "strcmp" |a: *u8, b: *u8| -> u8;
 
+__atoi :: extern "atoi" |text: *u8| -> s64;
+__atof :: extern "atof" |text: *u8| -> f64;
+
 __s8_to_str :: extern "s8_to_str" |num: s8| -> *u8;
 __s16_to_str :: extern "s16_to_str" |num: s16| -> *u8;
 __s32_to_str :: extern "s32_to_str" |num: s32| -> *u8;
@@ -82,6 +85,14 @@ f32_to_str :: |num: f32| -> []u8 {
 
 f64_to_str :: |num: f64| -> []u8 {
     return cstr_to_str(__f64_to_str(num));
+}
+
+str_to_s64 :: |text: []u8| -> s64 {
+    return __atoi(text.data);
+}
+
+str_to_f64 :: |text: []u8| -> f64 {
+    return __atof(text.data);
 }
 
 char_to_str :: |char: u8| -> []u8 {
