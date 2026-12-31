@@ -1,5 +1,6 @@
 __strcat :: extern "strcat" |dest: *u8, src: *u8|;
 __strlen :: extern "strlen" |data: *u8| -> u64;
+__strcmp :: extern "strcmp" |a: *u8, b: *u8| -> u8;
 
 __s8_to_str :: extern "s8_to_str" |num: s8| -> *u8;
 __s16_to_str :: extern "s16_to_str" |num: s16| -> *u8;
@@ -13,7 +14,7 @@ __u64_to_str :: extern "u64_to_str" |num: u64| -> *u8;
 __f32_to_str :: extern "f32_to_str" |num: f32| -> *u8;
 __f64_to_str :: extern "f64_to_str" |num: f64| -> *u8;
 
-concat :: |a: []u8, b: []u8| -> []u8 {
+concat_strings :: |a: []u8, b: []u8| -> []u8 {
     dest := alloc(size_of(u8) * (a.len + b.len)) as *u8;
 
     __strcat(dest, a.data);
@@ -25,6 +26,10 @@ concat :: |a: []u8, b: []u8| -> []u8 {
     text.data = dest;
 
     return text;
+}
+
+compare_strings :: |a: []u8, b: []u8| -> u8 {
+    return __strcmp(a.data, b.data);
 }
 
 cstr_to_str :: |data: *u8| -> []u8 {
@@ -87,7 +92,7 @@ char_to_str :: |char: u8| -> []u8 {
     return cstr_to_str(str);
 }
 
-slice :: |str: []u8, from: u64, to: u64| -> []u8 {
+slice_string :: |str: []u8, from: u64, to: u64| -> []u8 {
     if from > to || to > str.len {
         empty_buf: []u8;
         return empty_buf;

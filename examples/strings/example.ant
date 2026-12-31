@@ -1,15 +1,17 @@
 main :: || {
-    println(concat("Hello, ", "Sailor!"));
-    println(concat("s8: ", s8_to_str(123)));
-    println(concat("s16: ", s16_to_str(123)));
-    println(concat("s32: ", s32_to_str(123)));
-    println(concat("s64: ", s64_to_str(123)));
-    println(concat("u8: ", u8_to_str(123)));
-    println(concat("u16: ", u16_to_str(123)));
-    println(concat("u32: ", u32_to_str(123)));
-    println(concat("u64: ", u64_to_str(123)));
-    println(concat("f32: ", f32_to_str(123.0)));
-    println(concat("f64: ", f64_to_str(123.0)));
-    println(concat("char: ", char_to_str('$')));
-    println(concat("hello, ", slice("hello, world", 7, 12)));
+    println(concat_strings("Hello, ", "Sailor!"));
+    println(concat_strings("s8: ", s8_to_str(123)));
+    println(concat_strings("s16: ", s16_to_str(123)));
+    println(concat_strings("s32: ", s32_to_str(123)));
+    println(concat_strings("s64: ", s64_to_str(123)));
+    println(concat_strings("u8: ", u8_to_str(123)));
+    println(concat_strings("u16: ", u16_to_str(123)));
+    println(concat_strings("u32: ", u32_to_str(123)));
+    println(concat_strings("u64: ", u64_to_str(123)));
+    println(concat_strings("f32: ", f32_to_str(123.0)));
+    println(concat_strings("f64: ", f64_to_str(123.0)));
+    println(concat_strings("char: ", char_to_str('$')));
+    println(concat_strings("hello, ", slice_string("hello, world", 7, 12)));
+    print_u8(compare_strings("Hello, world!", "Hello, world!"));
+    println("");
 }
