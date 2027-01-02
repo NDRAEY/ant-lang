@@ -112,7 +112,7 @@ pub fn run() {
 
     let mut ctxt = CompileCtxt::new(CompileInput {
         files: args.files,
-        linker: args.linker.unwrap_or(Linker::Mold),
+        linker: args.linker.unwrap_or_default(),
         linker_flags: args.linker_flags.map(|x| x.0).unwrap_or(vec![]),
         opt_level,
         emits: emit_opts,

@@ -219,7 +219,7 @@ impl CompileCtxt {
         codegen_results: CodegenResults<'llvm>,
     ) -> Result<LinkResults, CompileError> {
         let linkage = Linkage::new(
-            self.input.linker,
+            self.input.linker.clone(),
             codegen_results.module,
             codegen_results.machine,
         );
