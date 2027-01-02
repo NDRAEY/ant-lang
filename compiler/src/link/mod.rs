@@ -13,10 +13,25 @@ pub struct LinkResults {
     pub path_to_exe: PathBuf,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
-pub enum Linker {
-    Clang,
-    Mold,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Linker(String);
+
+impl From<String> for Linker {
+    fn from(value: String) -> Self {
+        Self(value)
+    }
+}
+
+impl From<&str> for Linker {
+    fn from(value: &str) -> Self {
+        Self(value.into())
+    }
+}
+
+impl Default for Linker {
+    fn default() -> Self {
+        Self(String::from("clang"))
+    }
 }
 
 pub struct Linkage<'llvm> {
@@ -50,36 +65,13 @@ impl<'llvm> Linkage<'llvm> {
         PathBuf::from(output_file_name.to_string())
     }
 
-    fn link_clang(
-        &mut self,
+    fn link_process(
+        &self,
         object_file: PathBuf,
         output_file: PathBuf,
         flags: &[String],
     ) -> LinkResult<LinkResults> {
-        let ok = Command::new("clang")
-            .arg(&object_file)
-            .args(flags)
-            .args(["-o", &output_file.to_string_lossy()])
-            .status()?
-            .success();
-
-        if ok {
-            Ok(LinkResults {
-                path_to_exe: output_file,
-            })
-        } else {
-            Err(LinkError::Clang)
-        }
-    }
-
-    fn link_mold(
-        &mut self,
-        object_file: PathBuf,
-        output_file: PathBuf,
-        flags: &[String],
-    ) -> LinkResult<LinkResults> {
-        let ok = Command::new("clang")
-            .arg("-fuse-ld=mold")
+        let ok = Command::new(&self.linker.0)
             .arg(&object_file)
             .args(flags)
             .args(["-o", &output_file.to_string_lossy()])
@@ -101,9 +93,6 @@ impl<'llvm> Linkage<'llvm> {
             .map(Path::to_path_buf)
             .unwrap_or_else(|| self.prepare_output_file_path());
 
-        match self.linker {
-            Linker::Clang => self.link_clang(object_file, output_file, flags),
-            Linker::Mold => self.link_mold(object_file, output_file, flags),
-        }
+        self.link_process(object_file, output_file, flags)
     }
 }
